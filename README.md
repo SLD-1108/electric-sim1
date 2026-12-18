@@ -46,15 +46,6 @@
 
 直接用浏览器打开 `index.html` 即可。
 
-## 部署到 GitHub Pages
-
-1. 新建公开仓库，例如 `electric-sim`
-2. `Add file` → `Upload files`，把 `index.html`（可选带上本 README）拖进去，`Commit changes`
-3. `Settings` → `Pages` → Source 选 `Deploy from a branch`，Branch 选 `main` + `/ (root)`，Save
-4. 等 1~10 分钟，访问 `https://你的用户名.github.io/electric-sim/`
-
-也可以直接放到任意静态托管（Cloudflare Pages、Vercel、Netlify、自己的服务器）或本地双击打开。
-
 ## 说明
 
 - 全部为教学仿真，元件模型做了简化，不能替代真实电气试验，严禁用于真实带电作业。
