@@ -6,7 +6,7 @@
 <title>电工仿真实验室 · 实物接线仿真（全部免费）</title>
 <style>
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;height:100%}
+html,body{margin:0;padding:0;height:100%;overflow-x:hidden}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
   background:#eef1f5;color:#1f2937;-webkit-font-smoothing:antialiased;overflow:hidden;
@@ -58,11 +58,12 @@ main{height:calc(100vh - 52px);position:relative}
   border-radius:20px;cursor:pointer;font-family:inherit;
 }
 .cats button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.libbody{flex:1;overflow-y:auto;padding:10px 8px 30px}
+.libbody{flex:1;overflow-y:auto;overflow-x:hidden;padding:10px 8px 30px}
 .group{margin-bottom:14px}
 .group h4{margin:4px 6px 7px;font-size:11.5px;color:var(--dim);font-weight:600;letter-spacing:.5px}
-.items{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.items.rec{grid-template-columns:repeat(4,1fr)}
+.items{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;min-width:0}
+.items>*{min-width:0}
+.items.rec{grid-template-columns:repeat(3,1fr)}
 .item.empty{border-style:dashed;opacity:.5;pointer-events:none;background:transparent!important}
 .items.rec .item span{font-size:10px;line-height:1.25;max-height:26px;overflow:hidden}
 .item.empty{min-height:72px}
@@ -75,7 +76,7 @@ main{height:calc(100vh - 52px);position:relative}
 .item:hover{border-color:#9dc4ee;background:#f4f9ff;transform:translateY(-1px)}
 .item.on{border-color:var(--accent);background:var(--accent2);box-shadow:0 0 0 2px rgba(29,127,224,.12)}
 .item canvas{display:block;margin:0 auto}
-.item span{display:block;font-size:11px;color:#4b5563;margin-top:2px;line-height:1.3}
+.item span{display:block;font-size:11px;color:#4b5563;margin-top:2px;line-height:1.3;overflow-wrap:anywhere}
 
 /* 画布区 */
 .stage{flex:1;position:relative;overflow:hidden;background:#f7f9fb}
@@ -129,6 +130,14 @@ body.touchdrag{cursor:grabbing;user-select:none;-webkit-user-select:none;overscr
   padding:12px 13px 30px;overflow-y:auto;
 }
 .inspect h4{margin:0 0 9px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.5px}
+.inspect h4.insh{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.insx{border:1px solid var(--line);background:transparent;color:var(--dim);border-radius:6px;font-size:11px;line-height:1;padding:4px 7px;cursor:pointer}
+.insx:hover{color:var(--txt);border-color:#3d7fbd;background:rgba(47,141,251,.12)}
+.inspect.closed{display:none!important}
+.instab{position:absolute;right:0;top:92px;z-index:32;display:none;writing-mode:vertical-rl;letter-spacing:2px;
+  padding:10px 5px;font-size:11px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-right:none;
+  border-radius:9px 0 0 9px;cursor:pointer;box-shadow:-3px 0 12px rgba(0,0,0,.35)}
+.instab:hover{border-color:#3d7fbd;color:#8fd6ff}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;padding:6px 0;border-bottom:1px dashed #eef1f5}
 .row .k{color:var(--dim)}
 .row .v{font-weight:600;font-variant-numeric:tabular-nums}
@@ -203,7 +212,7 @@ select:focus,input:focus{border-color:#9dc4ee}
   }
   .lib.open{transform:none}
   .items{grid-template-columns:1fr 1fr}
-  .items.rec{grid-template-columns:repeat(4,1fr)}
+  .items.rec{grid-template-columns:repeat(3,1fr)}
   .inspect{
     position:absolute;right:0;top:0;bottom:0;width:198px;z-index:41;background:#fff;
     transform:translateX(101%);transition:transform .22s ease;box-shadow:-8px 0 30px rgba(10,25,45,.18);
@@ -416,8 +425,9 @@ option{background:#0f1d2a;color:#dbe8f4}
     <input type="file" id="schFile" accept="image/*,application/pdf,.pdf" hidden>
   </div>
 
+  <button class="instab" id="insTab">元件属性</button>
   <aside class="inspect">
-    <h4>元件属性</h4>
+    <h4 class="insh"><span>元件属性</span><button class="insx" id="insClose">收起 ›</button></h4>
     <div id="prop"></div>
     <h4 style="margin-top:16px">实时读数</h4>
     <div id="readings"></div>
@@ -2258,14 +2268,14 @@ function newComp(type,x,y,rot){
 /* ---------- 最近使用的元件（最多 8 个，存本地） ---------- */
 function loadRecent(){
   try{ const a=JSON.parse(localStorage.getItem('dsim_recent')||'[]');
-    state.recent=Array.isArray(a)?a.filter(k=>T[k]).slice(0,8):[];
+    state.recent=Array.isArray(a)?a.filter(k=>T[k]).slice(0,9):[];
   }catch(_){ state.recent=[]; }
 }
 function pushRecent(type){
   if(!T[type]) return;
   const a=(state.recent||[]).filter(k=>k!==type);
   a.unshift(type);
-  state.recent=a.slice(0,8);
+  state.recent=a.slice(0,9);
   try{ localStorage.setItem('dsim_recent',JSON.stringify(state.recent)); }catch(_){ }
   if(typeof renderPalette==='function'){
     /* 等本次放置/拖拽结束再刷新「最近使用」，避免打断拖拽 */
@@ -3312,16 +3322,22 @@ function txtL(g,s,x,y,size,color,bold){
 }
 function plate(g,c){
   const w=T[c.type].w,h=T[c.type].h,pad=20;
-  const pw=w/2+pad, ph=h/2+pad;
+  const rot90=((c.rot||0)%180)!==0;
+  const bw=rot90? h:w, bh=rot90? w:h;      /* 旋转 90° 后底板宽高互换 */
+  const pw=bw/2+pad, ph=bh/2+pad;
+  g.save();
+  g.rotate((c.rot||0)*Math.PI/180);
   g.save();
   g.shadowColor='rgba(0,0,0,.55)'; g.shadowBlur=18; g.shadowOffsetY=6;
-  rr(g,-pw,-ph,pw*2,ph*2,13);
-  g.fillStyle=fg(g,0,-ph,0,ph,[[0,'#1b2c3d'],[.55,'#162433'],[1,'#101b26']]); g.fill();
+  rr(g,-w/2-pad,-h/2-pad,w+pad*2,h+pad*2,13);
+  g.fillStyle=fg(g,0,-h/2-pad,0,h/2+pad,[[0,'#1b2c3d'],[.55,'#162433'],[1,'#101b26']]); g.fill();
   g.restore();
-  g.strokeStyle='rgba(110,170,220,.26)'; g.lineWidth=1.2; rr(g,-pw,-ph,pw*2,ph*2,13); g.stroke();
+  g.strokeStyle='rgba(110,170,220,.26)'; g.lineWidth=1.2; rr(g,-w/2-pad,-h/2-pad,w+pad*2,h+pad*2,13); g.stroke();
+  g.restore();
   const dd=DESIG[c.type]?DESIG[c.type][0]:(EXDES[c.type]?EXDES[c.type][0]:'');
-  if(dd){
-    const tg=dd+(c._tg||'');
+  if(c.tag||dd){
+    const tg=c.tag|| (dd+(c._tg||''));
+
     g.font='bold 9.5px -apple-system,"PingFang SC",sans-serif';
     const tw=g.measureText(tg).width;
     rr(g,-pw+7,-ph+5,tw+10,15,4); g.fillStyle='rgba(90,160,220,.18)'; g.fill();
@@ -3351,7 +3367,8 @@ function termChip(c,t){
   const ux=d.x*Math.cos(a)-d.y*Math.sin(a), uy=d.x*Math.sin(a)+d.y*Math.cos(a);
   const off=(state.mode==='phys'?21:17);
   /* 标签朝“最近的那条边”垂直推出：同一排端子标签自然对齐成一条直线 */
-  const W=(T[c.type].w||80)/2, H=(T[c.type].h||80)/2;
+  const r90=((c.rot||0)%180)!==0;
+  const W=((r90? (T[c.type].h||80) : (T[c.type].w||80)))/2, H=((r90? (T[c.type].w||80) : (T[c.type].h||80)))/2;
   const dUp=uy+H, dDn=H-uy, dLf=ux+W, dRt=W-ux;
   const m=Math.min(dUp,dDn,dLf,dRt);
   let ox=0, oy=0;
@@ -3425,7 +3442,8 @@ function drawComp(c,part){
   if(sel){
     ctx.strokeStyle='rgba(29,127,224,.75)'; ctx.lineWidth=1.5/state.zoom;
     ctx.setLineDash([5,4]);
-    const w=T[c.type].w/2+8, h=T[c.type].h/2+8;
+    const r90=((c.rot||0)%180)!==0;
+    const w=(r90? T[c.type].h : T[c.type].w)/2+8, h=(r90? T[c.type].w : T[c.type].h)/2+8;
     ctx.strokeRect(-w,-h,w*2,h*2);
     ctx.setLineDash([]);
   }
@@ -3437,7 +3455,8 @@ function drawComp(c,part){
     ctx.font='bold 16px -apple-system,"PingFang SC",sans-serif';
     ctx.textAlign='center'; ctx.textBaseline='alphabetic';
     ctx.fillStyle='#8fd6ff';
-    ctx.fillText(desigOf(c), 0, -(T[c.type].h/2) - 26);
+    const r90b=((c.rot||0)%180)!==0;
+    ctx.fillText(desigOf(c), 0, -((r90b? T[c.type].w : T[c.type].h)/2) - 26);
   }
   ctx.restore();
 
@@ -3452,7 +3471,8 @@ function drawComp(c,part){
     const hasBottom=dt.some(d=>d.y> T[c.type].h/2-6 && !d.hid);
     const hasTop=dt.some(d=>d.y<-T[c.type].h/2+6 && !d.hid);
     const maxTY = dt.filter(d=>!d.hid).reduce((m,d)=>Math.max(m,d.y), -999);
-    const base=Math.max(T[c.type].h/2, maxTY);
+    const baseR=((c.rot||0)%180)!==0? T[c.type].w/2 : T[c.type].h/2;
+    const base=Math.max(baseR, maxTY);
     const szm=EXSZ[c.type]||SSZ[c.type];
     const shh=szm? szm[1]/2 : T.h/2;
     const off = state.mode==='phys' ? base + (hasBottom? 42:24)
@@ -3529,7 +3549,8 @@ function draw(){
   if(!state._exp) _iss.forEach(it=>{
     if(!it.cid) return;
     const cc=compById(it.cid); if(!cc) return;
-    const w=T[cc.type].w/2+14, hh=T[cc.type].h/2+14;
+    const _r90=((cc.rot||0)%180)!==0;
+    const w=((_r90? T[cc.type].h : T[cc.type].w))/2+14, hh=((_r90? T[cc.type].w : T[cc.type].h))/2+14;
     ctx.save(); ctx.translate(cc.x,cc.y);
     ctx.setLineDash([6/state.zoom,4/state.zoom]);
     ctx.strokeStyle= it.lv==='err'? 'rgba(229,72,77,.95)' : 'rgba(224,162,74,.9)';
@@ -4303,9 +4324,9 @@ function renderPalette(){
   keys.forEach(k=>{ (groups[T[k].cat]=groups[T[k].cat]||[]).push(k); });
   let html='';
   if(!keyword && curCat==='全部'){
-    const rec=(state.recent||[]).slice(0,8);
-    html+='<div class="group recg"><h4>最近使用 <span style="color:#aab4bf;font-weight:400">'+rec.length+'/8</span></h4><div class="items rec">';
-    for(let i=0;i<8;i++){
+    const rec=(state.recent||[]).slice(0,9);
+    html+='<div class="group recg"><h4>最近使用 <span style="color:#aab4bf;font-weight:400">'+rec.length+'/9</span></h4><div class="items rec">';
+    for(let i=0;i<9;i++){
       const k=rec[i];
       if(k && T[k]) html+='<div class="item'+(state.placing===k?' on':'')+'" data-t="'+k+'"><canvas data-icon="'+k+'"></canvas><span>'+T[k].name+'</span></div>';
       else html+='<div class="item empty"><span>空</span></div>';
@@ -4350,10 +4371,24 @@ function paintIcon(cvEl){
 
 /* ---------- 属性面板 ---------- */
 const isNarrow=()=>window.innerWidth<=900;
+/* 右侧属性面板可收起/展开 */
+function applyInsClosed(){
+  const ins=document.querySelector('.inspect'); if(!ins) return;
+  ins.classList.toggle('closed', !!state.insClosed);
+  const tab=document.getElementById('insTab');
+  if(tab) tab.style.display = state.insClosed? 'block' : 'none';
+}
+function setInsClosed(v){
+  state.insClosed=!!v;
+  if(!state.insClosed && isNarrow()) state.noAutoIns=false;
+  applyInsClosed();
+  try{ localStorage.setItem('dsim_insclosed', state.insClosed?'1':'0'); }catch(_){ }
+  requestAnimationFrame(()=>{ resize(); state.dirty=true; });
+}
 function renderInspector(){
   const box=document.getElementById('prop');
   const ins=document.querySelector('.inspect');
-  if(ins && isNarrow()) ins.classList.toggle('open', !!state.selId && !state.noAutoIns);
+  if(ins && isNarrow()) ins.classList.toggle('open', !state.insClosed && !!state.selId && !state.noAutoIns);
   const c=compById(state.selId);
   if(!c){
     box.innerHTML = state.selWire
@@ -4361,7 +4396,8 @@ function renderInspector(){
       : '<p style="font-size:12px;color:#8795a4;margin:0;line-height:1.8">从元件库<b>拖拽</b>到画布即可添加。<br>点元件查看参数，单击开关类可通断。<br><b>拖导线中段</b>=改走线；<b>拖线头端子附近</b>=改接到别的端子。<br><b>右键点导线</b>=删除；手机<b>长按导线</b>同样删除。<br>双指捏合缩放，单指拖动画布。</p>';
     return;
   }
-  let h='<div class="row"><span class="k">元件</span><span class="v">'+T[c.type].name+'</span></div>';
+  let h='<div class="row"><span class="k">元件</span><span class="v">'+T[c.type].name+'</span></div>'+
+        '<div class="row"><span class="k">位号</span><input type="text" data-field="tag" maxlength="8" placeholder="'+desigOf(c)+'" value="'+(c.tag||'')+'" style="width:88px;text-align:center"></div>';
   const p=c.props;
   if(c.type==='ac220'||c.type==='dc12'){
     h+='<div class="row"><span class="k">电压</span><select data-field="emf">'+
@@ -4481,6 +4517,7 @@ function renderInspector(){
       const c2=compById(state.selId); if(!c2) return;
       const k=ev.target.dataset.field;
       const v=parseFloat(ev.target.value);
+      if(k==='tag'){ const t=ev.target.value.trim(); c2.tag=t? t.toUpperCase(): ''; state.dirty=true; renderInspector(); return; }
       if(k==='text'){ c2.props.text=ev.target.value; }
       else if(k==='prog'){ c2.props.prog=ev.target.value; state.dirty=true; simulate(); }
       else if(isFinite(v)){ c2.props[k]=v; }
@@ -4782,7 +4819,7 @@ document.getElementById('btnClear').onclick=()=>{
 /* ---------- 工程文件：导出下载 / 导入本地文件 ---------- */
 function projectData(){
   return {app:'dg-lab', v:2, time:Date.now(),
-    comps:state.comps.map(c=>({id:c.id,type:c.type,x:c.x,y:c.y,rot:c.rot||0,props:c.props,sm:c._sm||null})),
+    comps:state.comps.map(c=>({id:c.id,type:c.type,x:c.x,y:c.y,rot:c.rot||0,props:c.props,tag:c.tag||'',sm:c._sm||null})),
     wires:state.wires.map(w=>({id:w.id,a:{c:w.a.c,t:w.a.t},b:{c:w.b.c,t:w.b.t},pts:w.pts||null}))};
 }
 function applyProject(d,silent){
@@ -4792,7 +4829,7 @@ function applyProject(d,silent){
   state.comps=(d.comps||[]).filter(c=>c&&T[c.type]).map(c=>{
     const n=parseInt(String(c.id||'').replace(/^c/,''),10); if(isFinite(n)) mx=Math.max(mx,n);
     return {id:c.id||('c'+(uid++)), type:c.type, x:+c.x||0, y:+c.y||0, rot:+c.rot||0,
-            props:Object.assign({}, JSON.parse(JSON.stringify(T[c.type].props)), c.props||{}),
+            props:Object.assign({}, JSON.parse(JSON.stringify(T[c.type].props)), c.props||{}), tag:(c.tag||''),
             _sm:(c.sm&&isFinite(c.sm.x)&&isFinite(c.sm.y))?{x:+c.sm.x,y:+c.sm.y}:null};
   });
   uid=Math.max(uid,mx+1);
@@ -4858,6 +4895,7 @@ document.getElementById('zFit').onclick=()=>{ fitView(); };
 /* ================= 原理图对照 / 导出 ================= */
 const SCH={on:false,min:false,img:null,name:'',s:1,tx:8,ty:8,bind:null};
 function desigOf(c){
+  if(c.tag) return c.tag;                    /* 用户自定义位号优先 */
   const dd=DESIG[c.type]?DESIG[c.type][0]:(EXDES[c.type]?EXDES[c.type][0]:'');
   if(!dd) return (T[c.type]&&T[c.type].name)||'元件';
   if(!c._tg){ let i=1; state.comps.forEach(x=>{ if(x.type===c.type&&x!==c) i++; }); c._tg=i; }
@@ -5206,6 +5244,11 @@ function boot(){
   renderQuiz();
   bindCalc();
   resize();
+  /* 属性面板收起按钮/展开标签 */
+  try{ if(localStorage.getItem('dsim_insclosed')==='1'){ state.insClosed=true; } }catch(_){ }
+  applyInsClosed();
+  const _ic=document.getElementById('insClose'); if(_ic) _ic.onclick=()=>setInsClosed(true);
+  const _it=document.getElementById('insTab'); if(_it) _it.onclick=()=>setInsClosed(false);
   window.addEventListener('resize',()=>{ resize(); if(!state.manualView) fitView(); if(!isNarrow()){ const l=document.querySelector('.lib'); if(l) l.classList.remove('open'); const i=document.querySelector('.inspect'); if(i) i.classList.remove('open'); } });
 const _bl=document.getElementById('btnLib');
 if(_bl) _bl.addEventListener('click',()=>{
