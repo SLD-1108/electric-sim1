@@ -396,6 +396,7 @@ option{background:#0f1d2a;color:#dbe8f4}
       <button id="btnLoad" title="导入本地 .json 文件">⬆ 导入</button>
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
       <button id="btnSnd" class="on" title="电机运行音效">🔊 音效</button>
+      <button id="btnChk" title="检测模式：锁定元件与导线，点导线查看导通路径">🔍 检测</button>
       <button id="btnRun" class="run">▶ 运行</button>
     </div>
     <canvas id="cv"></canvas>
@@ -2260,7 +2261,7 @@ const CATS = ['全部','电源','配电与保护','开关与按钮','插座与�
 
 const state = {
   comps:[], wires:[], selId:null, selWire:null, placing:null, pending:null,
-  running:true, dirty:true, mode:'phys', zoom:1, pan:{x:0,y:0}, manualView:false,
+  running:true, dirty:true, mode:'phys', zoom:1, pan:{x:0,y:0}, manualView:false, check:false,
   res:{}, srcI:0, warn:'', short:false, phase:0, tick:0, snd:true, motorI:0, spin:0
 };
 let uid = 1;
@@ -2448,7 +2449,7 @@ function snapMount(c){
     if(gap>-90&&gap<90&&Math.abs(c.y-p.y)<200&&Math.abs(gap)<bd){ bd=Math.abs(gap); best=p; }
   });
   if(!best) return false;
-  let x=best.x+wOf(best)/2+wOf(c)/2+16;
+  let x=best.x+wOf(best)/2+wOf(c)/2+30;
   state.comps.filter(o=>o.type==='plext'&&o!==c&&Math.abs(o.y-best.y)<8)
     .sort((a,b)=>a.x-b.x).forEach(o=>{ if(Math.abs(o.x-x)<wOf(o)*0.6) x=o.x+wOf(o)+2; });
   c.x=Math.round(x); c.y=best.y; c._inKey='';
@@ -3323,11 +3324,13 @@ function drawCompTerms(c){
     for(let t=0;t<n;t++){
       if(T[c.type].terms[t].hid) continue;
       const p=termPos(c,t);
-      const hot = state.pending && state.pending.c===c.id && state.pending.t===t;
+      const whot=!!(state._wh&&state._wh[c.id+':'+t]) || !!(state._traceT&&state._traceT.has(c.id+':'+t));
+      const hot = whot || (state.pending && state.pending.c===c.id && state.pending.t===t);
       const tc=state._tc&&state._tc[c.id+':'+t];
       drawTerm(p,T[c.type].terms[t],hot?7.6:6.4,tc);
       termChip(c,t);
-      if(hot){ ctx.beginPath(); ctx.arc(p.x,p.y,11,0,7); ctx.strokeStyle='rgba(95,176,255,.85)'; ctx.lineWidth=2; ctx.stroke(); }
+      if(hot){ const tr=state._traceT&&state._traceT.has(c.id+':'+t);
+        ctx.beginPath(); ctx.arc(p.x,p.y,11,0,7); ctx.strokeStyle=tr?'rgba(126,240,168,.95)':(whot?'rgba(255,209,102,.95)':'rgba(95,176,255,.85)'); ctx.lineWidth=2; ctx.stroke(); }
     }
   } else {
     const n=T[c.type].terms.length;
@@ -3427,7 +3430,7 @@ function termChip(c,t){
   let ox=0, oy=0, vert=false;                 /* vert=标签在上下边（横向排列） */
   if(m===dUp){ oy=-off; vert=true; } else if(m===dDn){ oy=off; vert=true; }
   else if(m===dLf){ ox=-off; } else { ox=off; }
-  if(!vert){ if(c._mntL&&ox<0) ox=off; else if(c._mntR&&ox>0) ox=-off; }
+  if(!vert){ if(c._mntL&&ox<0) ox=off+15; else if(c._mntR&&ox>0) ox=-(off+15); }
 
   /* 相邻端子间距：横向排列时看左右间距，竖向排列时看上下间距 */
   const ts=T[c.type].terms;
@@ -3440,6 +3443,7 @@ function termChip(c,t){
   }
   const s0=String((c._tl&&c._tl[t])||d.l||'').replace(/\s*(NO|NC)$/,'');
   const k=termK(d);
+  const wh=!!(state._wh&&state._wh[c.id+':'+t]) || !!(state._traceT&&state._traceT.has(c.id+':'+t));
   ctx.save();
   let fs=9.5;
   ctx.font='bold 9.5px -apple-system,"PingFang SC",sans-serif';
@@ -3462,35 +3466,105 @@ function termChip(c,t){
   const bh=Math.min(15, Math.max(11, 2*fs-4));
   rr(ctx,x-tw/2-4.5,y-bh/2,tw+9,bh,4);
   ctx.fillStyle='rgba(9,20,31,.96)'; ctx.fill();
-  ctx.strokeStyle= k==='NO'? 'rgba(47,207,110,.8)' : (k==='NC'? 'rgba(229,72,77,.8)' : 'rgba(150,185,215,.55)');
+  ctx.strokeStyle= wh? (state._traceT&&state._traceT.has(c.id+':'+t)?'rgba(126,240,168,.95)':'rgba(255,209,102,.95)') : (k==='NO'? 'rgba(47,207,110,.8)' : (k==='NC'? 'rgba(229,72,77,.8)' : 'rgba(150,185,215,.55)'));
   ctx.lineWidth=1.1; ctx.stroke();
-  ctx.fillStyle='#e9f3fb'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle= wh? (state._traceT&&state._traceT.has(c.id+':'+t)?'#a9f5c8':'#ffd98a') : '#e9f3fb'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(s0,x,y+.5);
   ctx.textAlign='left'; ctx.textBaseline='alphabetic';
   ctx.restore();
 }
 
+/* 检测模式：选中导线所在导通网络（按当前导通的内部支路 + 导线并集） */
+function computeTrace(){
+  state._traceW=new Set(); state._traceT=new Set();
+  if(!state.check || !state.selWire) return;
+  const parent=new Map();
+  const f=k=>{ if(!parent.has(k)) parent.set(k,k); let r=k; while(parent.get(r)!==r){ parent.set(r,parent.get(parent.get(r))); r=parent.get(r); } return r; };
+  const u=(a,b)=>{ parent.set(f(a),f(b)); };
+  state.wires.forEach(w=>u(w.a.c+':'+w.a.t, w.b.c+':'+w.b.t));
+  state.comps.forEach(c=>{ branches(c).forEach(br=>{ if(br.E) return; if(br.R<1) u(c.id+':'+br.a, c.id+':'+br.b); }); });
+  const sel=state.wires.find(w=>w.id===state.selWire); if(!sel) return;
+  const root=f(sel.a.c+':'+sel.a.t);
+  state.wires.forEach(w=>{
+    if(f(w.a.c+':'+w.a.t)===root){
+      state._traceW.add(w.id);
+      state._traceT.add(w.a.c+':'+w.a.t); state._traceT.add(w.b.c+':'+w.b.t);
+    }
+  });
+}
+
+function cleanRoute(pts){
+  if(!pts || pts.length<3) return pts;
+  const out=[{x:pts[0].x,y:pts[0].y}];
+  for(let i=1;i<pts.length;i++){
+    const P=out[out.length-1], Q={x:pts[i].x,y:pts[i].y};
+    if(Math.abs(P.x-Q.x)<1 && Math.abs(P.y-Q.y)<1) continue;
+    const n=out.length;
+    if(n>=2){
+      const R=out[n-2];
+      const h=Math.abs(R.y-P.y)<1 && Math.abs(P.y-Q.y)<1;
+      const v=Math.abs(R.x-P.x)<1 && Math.abs(P.x-Q.x)<1;
+      if(h || v){
+        /* 同向共线合并；反向回退到上一拐点，避免同一段被走线折返重合 */
+        const back = h ? (R.x-P.x)*(Q.x-P.x)<0 : (R.y-P.y)*(Q.y-P.y)<0;
+        if(back){ out[n-1]=Q; if((h&&Math.abs(Q.x-R.x)<1)||(v&&Math.abs(Q.y-R.y)<1)) out.pop(); }
+        else out[n-1]=Q;
+        continue;
+      }
+    }
+    out.push(Q);
+  }
+  return out;
+}
 function routePts(w){
   const A=termPos(compById(w.a.c),w.a.t), B=termPos(compById(w.b.c),w.b.t);
   const clean=arr=>arr.filter((q,i)=>i===0||Math.abs(q.x-arr[i-1].x)>0.7||Math.abs(q.y-arr[i-1].y)>0.7);
-  if(w.pts && w.pts.length===1){      /* 拖过的导线：保持横平竖直，走一条可移动的“桥” */
+  /* 强制 90°：相邻点若斜连，补一个正交拐点，不允许出现斜线 */
+  const ortho=pts=>{
+    const o=[{x:pts[0].x,y:pts[0].y}];
+    for(let i=1;i<pts.length;i++){
+      const P=o[o.length-1], Q=pts[i];
+      if(Math.abs(P.x-Q.x)<3 || Math.abs(P.y-Q.y)<3){ o.push({x:Q.x,y:Q.y}); continue; }
+      if(Math.abs(Q.x-P.x)>=Math.abs(Q.y-P.y)) o.push({x:Q.x,y:P.y});
+      else o.push({x:P.x,y:Q.y});
+      o.push({x:Q.x,y:Q.y});
+    }
+    return clean(o);
+  };
+  let pts;
+  if(w.customPath && Array.isArray(w.customPath) && w.customPath.length){
+    pts=[A].concat(w.customPath.map(q=>({x:q.x, y:q.y})), [B]);
+  } else if(w.pts && w.pts.length===1 && w.pts[0].mode){      /* 旧的单桥拐点 */
     const p=w.pts[0], mx=(A.x+B.x)/2, my=(A.y+B.y)/2;
     const P={x:mx+(p.rx||0), y:my+(p.ry||0)};
-    if(p.mode==='h') return clean([A,{x:A.x,y:P.y},{x:B.x,y:P.y},B]);
-    return clean([A,{x:P.x,y:A.y},{x:P.x,y:B.y},B]);
-  }
-  if(w.pts && w.pts.length){          /* 兼容旧文件：自由拐点（相对中点定位） */
+    pts = p.mode==='h' ? [A,{x:A.x,y:P.y},{x:B.x,y:P.y},B] : [A,{x:P.x,y:A.y},{x:P.x,y:B.y},B];
+  } else if(w.pts && w.pts.length){          /* 兼容旧文件：自由拐点（相对中点定位） */
     const mx=(A.x+B.x)/2, my=(A.y+B.y)/2;
-    return [A].concat(w.pts.map(p=>({x:mx+p.rx, y:my+p.ry})), [B]);
+    pts=[A].concat(w.pts.map(p=>({x:mx+p.rx, y:my+p.ry})), [B]);
+  } else if(Math.abs(A.x-B.x)<3 || Math.abs(A.y-B.y)<3){
+    pts=[A,B];
+  } else {
+    /* 底部/顶部端子先竖直引出，侧面端子先水平引出，避免线穿过元件本体 */
+    const ca=compById(w.a.c), ta=ca&&T[ca.type]&&T[ca.type].terms[w.a.t];
+    const exitVert=!!(ta && Math.abs(ta.y)>8);
+    pts = exitVert ? [A,{x:A.x,y:B.y},B] : [A,{x:B.x,y:A.y},B];
   }
-  if(Math.abs(A.x-B.x)<3 || Math.abs(A.y-B.y)<3) return [A,B];
-  return Math.abs(A.x-B.x)>=Math.abs(A.y-B.y) ? [A,{x:B.x,y:A.y},B] : [A,{x:A.x,y:B.y},B];
+  const manual = !!(w.customPath && w.customPath.length) || !!(w.pts && w.pts.length);
+  let aligned=pts.every((p,i,a)=>i===0||Math.abs(p.x-a[i-1].x)<2||Math.abs(p.y-a[i-1].y)<2);
+  if(!manual && !aligned){
+    const ca=compById(w.a.c), ta=ca&&T[ca.type]&&T[ca.type].terms[w.a.t];
+    const exitVert=!!(ta && Math.abs(ta.y)>8);
+    pts = exitVert ? [A,{x:A.x,y:B.y},B] : [A,{x:B.x,y:A.y},B];
+  }
+  return cleanRoute(ortho(pts));
 }
 function drawWire(w,pts){
   const r=state.res[w.id], cur=r?Math.abs(r.i):0;
   const sel=state.selWire===w.id;
   const live=(state.mode==='phys') && state.running && cur>0.004;
   const col=(state.wireCol&&state.wireCol[w.id])||'#e2664a';
+  const inTrace=state._traceW&&state._traceW.has(w.id);
+  const dim=state.check&&!inTrace;
   const trace=()=>{
     ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y);
     for(let k=1;k<pts.length;k++) ctx.lineTo(pts[k].x,pts[k].y);
@@ -3500,10 +3574,10 @@ function drawWire(w,pts){
   trace(); ctx.strokeStyle='rgba(6,12,20,.9)';
   ctx.lineWidth= live? 9 : 7.6; ctx.stroke();
   trace();
-  ctx.globalAlpha= live? 1 : .42;
-  if(live){ ctx.shadowColor=col; ctx.shadowBlur=13; }
-  ctx.strokeStyle= sel? '#6fb6ff' : col;
-  ctx.lineWidth= live? 5.4 : 4.6;
+  ctx.globalAlpha= dim? .16 : (live? 1 : .42);
+  if(live && !dim){ ctx.shadowColor=col; ctx.shadowBlur=13; }
+  ctx.strokeStyle= dim? '#5a6673' : (sel? '#6fb6ff' : (inTrace? '#7ef0a8' : col));
+  ctx.lineWidth= dim? 3.2 : (live? 5.4 : 4.6);
   ctx.stroke();
   ctx.shadowBlur=0;
   if(live){
@@ -3611,6 +3685,11 @@ function draw(){
     const put=k=>{ const o=state._tc[k]; if(!o || (!o.live&&live)) state._tc[k]={col:col,live:!!live}; };
     put(w.a.c+':'+w.a.t); put(w.b.c+':'+w.b.t);
   });
+  /* 选中导线：两端端子与标号高亮 */
+  state._wh={};
+  const _sw=state.wires.find(w=>w.id===state.selWire);
+  if(_sw){ state._wh[_sw.a.c+':'+_sw.a.t]=1; state._wh[_sw.b.c+':'+_sw.b.t]=1; }
+  computeTrace();
   state.comps.forEach(c=>drawComp(c,'terms'));
   const _iss=circuitIssues();
   state._issues=_iss;
@@ -3650,7 +3729,10 @@ function draw(){
     if(w){
       const fixed=(drag.side==='a')? termPos(compById(w.b.c),w.b.t) : termPos(compById(w.a.c),w.a.t);
       ctx.save();
-      ctx.beginPath(); ctx.moveTo(fixed.x,fixed.y); ctx.lineTo(state.wireEnd.x,state.wireEnd.y);
+      const me=state.wireEnd;
+      ctx.beginPath(); ctx.moveTo(fixed.x,fixed.y);
+      if(Math.abs(fixed.x-me.x)<3 || Math.abs(fixed.y-me.y)<3) ctx.lineTo(me.x,me.y);
+      else { ctx.lineTo(me.x,fixed.y); ctx.lineTo(me.x,me.y); }
       ctx.setLineDash([8,6]); ctx.strokeStyle='rgba(95,176,255,.9)';
       ctx.lineWidth=3/state.zoom; ctx.stroke(); ctx.setLineDash([]);
       ctx.beginPath(); ctx.arc(state.wireEnd.x,state.wireEnd.y,7/state.zoom,0,7);
@@ -3665,7 +3747,10 @@ function draw(){
       ctx.beginPath(); ctx.arc(p.x,p.y,13,0,7);
       ctx.strokeStyle='rgba(95,176,255,.9)'; ctx.lineWidth=2.2/state.zoom; ctx.stroke();
       if(state.pendXY){
-        ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(state.pendXY.x,state.pendXY.y);
+        const m=state.pendXY;
+        ctx.beginPath(); ctx.moveTo(p.x,p.y);
+        if(Math.abs(p.x-m.x)<3 || Math.abs(p.y-m.y)<3) ctx.lineTo(m.x,m.y);
+        else { ctx.lineTo(m.x,p.y); ctx.lineTo(m.x,m.y); }
         ctx.setLineDash([7,5]); ctx.strokeStyle='rgba(95,176,255,.85)';
         ctx.lineWidth=2.4/state.zoom; ctx.stroke(); ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(state.pendXY.x,state.pendXY.y,5,0,7);
@@ -3823,7 +3908,7 @@ function hitWire(wx,wy){
     const ca=compById(w.a.c), cb=compById(w.b.c);
     if(!ca||!cb) continue;
     const pts=routePts(w);
-    for(let k=1;k<pts.length;k++) if(segDist(wx,wy,pts[k-1],pts[k])<9/state.zoom) return w;
+    for(let k=1;k<pts.length;k++) if(segDist(wx,wy,pts[k-1],pts[k])<13/state.zoom) return w;
   }
   return null;
 }
@@ -3885,6 +3970,7 @@ function onDown(e){
 
   const term=hitTerminal(wx,wy, e && e.pointerType!=='mouse'?6:0);
   if(term){
+    if(state.check){ state.pending=null; return; }
     state.selWire=null;
     if(!state.pending){
       /* 按住端子即可拖出导线 */
@@ -3904,7 +3990,7 @@ function onDown(e){
     const pts0=routePts(w0), tol0=24/state.zoom;
     const eA=Math.hypot(wx-pts0[0].x, wy-pts0[0].y);
     const eB=Math.hypot(wx-pts0[pts0.length-1].x, wy-pts0[pts0.length-1].y);
-    if(eA<tol0 || eB<tol0){
+    if(!state.check && (eA<tol0 || eB<tol0)){
       state.selWire=w0.id; state.selId=null; renderInspector();
       drag={kind:'wireend', id:w0.id, side:(eA<eB?'a':'b'), moved:false};
       state.wireEnd={x:wx,y:wy}; state.wireEndTarget=null; state.dirty=true;
@@ -3912,6 +3998,7 @@ function onDown(e){
     }
   }
   if(c){
+    if(state.check){ state.selId=c.id; state.selWire=null; state.pending=null; renderInspector(); return; }
     state.selId=c.id; state.selWire=null; state.pending=null;
     if(/^(bn|bl)(R|G|Y)$/.test(c.type)){
       const mom=c.type.slice(0,2)==='bn';   /* bn*=顺动(自复位)，bl*=自锁 */
@@ -3960,11 +4047,14 @@ function onDown(e){
     const pts=routePts(w0), tol=26/state.zoom;
     const dA=Math.hypot(wx-pts[0].x, wy-pts[0].y);
     const dB=Math.hypot(wx-pts[pts.length-1].x, wy-pts[pts.length-1].y);
-    if(dA<tol || dB<tol){
+    if(!state.check && (dA<tol || dB<tol)){
       drag={kind:'wireend', id:w0.id, side:(dA<dB?'a':'b'), moved:false};
       state.wireEnd={x:wx,y:wy}; state.wireEndTarget=null;
     }else{
-      drag={kind:'wirebody', id:w0.id, sx:wx, sy:wy, moved:false};
+      const pts=routePts(w0);
+      let seg=0, bd=1e9;
+      for(let k=1;k<pts.length;k++){ const d=segDist(wx,wy,pts[k-1],pts[k]); if(d<bd){ bd=d; seg=k-1; } }
+      drag={kind:'wireseg', id:w0.id, seg, sx:wx, sy:wy, moved:false};
     }
     state.dirty=true;
     return;
@@ -3996,7 +4086,7 @@ cv.addEventListener('pointerdown',e=>{
     pressTimer=setTimeout(()=>{
       const w=hitWire(pressAt.wx,pressAt.wy);
       if(w){
-        if(state.selWire===w.id){         /* 已选中再长按才删，避免想拖线时误删 */
+        if(state.selWire===w.id && !state.check){         /* 已选中再长按才删，避免想拖线时误删 */
           snapshot();
           state.wires=state.wires.filter(x=>x.id!==w.id);
           state.selWire=null;
@@ -4026,18 +4116,29 @@ cv.addEventListener('pointermove',e=>{
   }
   if(pressAt && Math.hypot(e.clientX-pressAt.x,e.clientY-pressAt.y)>8){ clearTimeout(pressTimer); pressAt=null; }
   if(!drag) return;
-  if(drag.kind==='wirebody'){
+  if(drag.kind==='wireseg'){
     const {sx,sy}=cpos(e); const {x:wx,y:wy}=toWorld(sx,sy);
     const w=state.wires.find(x=>x.id===drag.id); if(!w) return;
-    if(!drag.moved){
-      const A=termPos(compById(w.a.c),w.a.t), B=termPos(compById(w.b.c),w.b.t);
-      drag.base={mid:{x:(A.x+B.x)/2, y:(A.y+B.y)/2}};
-      snapshot(); drag.moved=true;
+    const A=termPos(compById(w.a.c),w.a.t), B=termPos(compById(w.b.c),w.b.t);
+    const mx=(A.x+B.x)/2, my=(A.y+B.y)/2;
+    if(!drag.moved){ drag.init=routePts(w); snapshot(); drag.moved=true; }
+    const init=drag.init, seg=Math.min(drag.seg, Math.max(0,init.length-2));
+    const dx=wx-drag.sx, dy=wy-drag.sy;
+    const horiz=Math.abs(init[seg].y-init[seg+1].y)<3;
+    /* 以当前拐点为基准；轴向拖动平移相邻腿，垂直拖动平移选中线段，拐点跟随鼠标位移 */
+    const C=init.slice(1,-1).map(q=>({x:q.x, y:q.y}));
+    const cIdx=[...new Set([seg, seg+1].filter(i=>i>=1 && i<=init.length-2))];
+    let out;
+    if(horiz){
+      if(Math.abs(dx)>=Math.abs(dy)) cIdx.forEach(i=>{ C[i-1].x=Math.round((C[i-1].x+dx)*10)/10; });
+      else cIdx.forEach(i=>{ C[i-1].y=Math.round((C[i-1].y+dy)*10)/10; });
+    }else{
+      if(Math.abs(dy)>=Math.abs(dx)) cIdx.forEach(i=>{ C[i-1].y=Math.round((C[i-1].y+dy)*10)/10; });
+      else cIdx.forEach(i=>{ C[i-1].x=Math.round((C[i-1].x+dx)*10)/10; });
     }
-    const dx=wx-drag.sx, dy=wy-drag.sy, M=drag.base.mid;
-    const mode=(Math.abs(dy)>=Math.abs(dx))? 'h' : 'v';
-    const P={x:M.x+dx, y:M.y+dy};
-    w.pts=[{rx:Math.round((P.x-M.x)*10)/10, ry:Math.round((P.y-M.y)*10)/10, mode:mode}];
+    out=C;
+    w.customPath=out.map(p=>({x:Math.round(p.x*10)/10, y:Math.round(p.y*10)/10}));
+    w.pts=out.map(p=>({rx:Math.round((p.x-mx)*10)/10, ry:Math.round((p.y-my)*10)/10}));
     state.dirty=true;
     return;
   }
@@ -4099,6 +4200,7 @@ function endPtr(e){
     if(w && t){
       snapshot();
       if(d.side==='a') w.a={c:t.c,t:t.t}; else w.b={c:t.c,t:t.t};
+      w.customPath=null; w.pts=null;
       state.dirty=true; simulate(); toast('导线已改接');
     } else if(d.moved){
       toast('松开在端子圆点上方可改接，拖线身可弯曲');
@@ -4858,6 +4960,13 @@ document.getElementById('btnSnd').onclick=e=>{
   if(state.snd){ initAudio(); if(actx&&actx.state==='suspended') actx.resume(); }
   else if(again){ again.gain.value=0; }
 };
+document.getElementById('btnChk').onclick=e=>{
+  state.check=!state.check;
+  e.target.classList.toggle('on',state.check);
+  state.pending=null; state.wireEnd=null; state.wireEndTarget=null;
+  if(!state.check) state.selWire=null;
+  renderInspector(); state.dirty=true;
+};
 document.getElementById('btnRun').onclick=e=>{
   state.running=!state.running;
   e.target.textContent=state.running?'▶ 运行':'▶ 继续';
@@ -4892,7 +5001,7 @@ document.getElementById('btnClear').onclick=()=>{
 function projectData(){
   return {app:'dg-lab', v:2, time:Date.now(),
     comps:state.comps.map(c=>({id:c.id,type:c.type,x:c.x,y:c.y,rot:c.rot||0,props:c.props,tag:c.tag||'',sm:c._sm||null})),
-    wires:state.wires.map(w=>({id:w.id,a:{c:w.a.c,t:w.a.t},b:{c:w.b.c,t:w.b.t},pts:w.pts||null}))};
+    wires:state.wires.map(w=>({id:w.id,a:{c:w.a.c,t:w.a.t},b:{c:w.b.c,t:w.b.t},pts:w.pts||null,customPath:w.customPath||null}))};
 }
 function applyProject(d,silent){
   if(!d || !Array.isArray(d.comps)) throw new Error('bad');
@@ -4907,7 +5016,7 @@ function applyProject(d,silent){
   uid=Math.max(uid,mx+1);
   const ids={}; state.comps.forEach(c=>ids[c.id]=1);
   state.wires=(d.wires||[]).filter(w=>w&&w.a&&w.b&&ids[w.a.c]&&ids[w.b.c])
-    .map(w=>({id:w.id||('w'+(uid++)),a:{c:w.a.c,t:w.a.t},b:{c:w.b.c,t:w.b.t},pts:(Array.isArray(w.pts)&&w.pts.length)?w.pts:null}));
+    .map(w=>({id:w.id||('w'+(uid++)),a:{c:w.a.c,t:w.a.t},b:{c:w.b.c,t:w.b.t},pts:(Array.isArray(w.pts)&&w.pts.length)?w.pts:null,customPath:(Array.isArray(w.customPath)&&w.customPath.length)?w.customPath:null}));
   state.selId=null; state.selWire=null; state.pending=null; state.placing=null; state.dropHint=null;
   state.dirty=true; simulate(); renderPalette(); renderInspector(); fitView();
   if(!silent) toast('已载入 '+state.comps.length+' 个元件 / '+state.wires.length+' 根导线');
