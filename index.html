@@ -61,7 +61,13 @@ main{height:calc(100vh - 52px);position:relative}
 .libbody{flex:1;overflow-y:auto;padding:10px 8px 30px}
 .group{margin-bottom:14px}
 .group h4{margin:4px 6px 7px;font-size:11.5px;color:var(--dim);font-weight:600;letter-spacing:.5px}
-.items{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.items{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.items.rec{grid-template-columns:repeat(4,1fr)}
+.item.empty{border-style:dashed;opacity:.5;pointer-events:none;background:transparent!important}
+.items.rec .item span{font-size:10px;line-height:1.25;max-height:26px;overflow:hidden}
+.item.empty{min-height:72px}
+.item.empty span{color:#5a6a78}
+.item.empty canvas{display:none}
 .item{
   border:1px solid var(--line);border-radius:9px;background:#fcfdfe;padding:6px 4px 5px;cursor:pointer;
   text-align:center;transition:.12s;user-select:none;
@@ -197,6 +203,7 @@ select:focus,input:focus{border-color:#9dc4ee}
   }
   .lib.open{transform:none}
   .items{grid-template-columns:1fr 1fr}
+  .items.rec{grid-template-columns:repeat(4,1fr)}
   .inspect{
     position:absolute;right:0;top:0;bottom:0;width:198px;z-index:41;background:#fff;
     transform:translateX(101%);transition:transform .22s ease;box-shadow:-8px 0 30px rgba(10,25,45,.18);
@@ -306,8 +313,11 @@ option{background:#0f1d2a;color:#dbe8f4}
 .schhd button:hover{background:#1e3548;color:#eaf4fd}
 #schPct{font-size:11px;color:#9db3c6;min-width:34px;text-align:center}
 .schbd{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
-.schpic{position:relative;width:100%;min-width:100%;background:#0a1620;border-radius:8px;overflow:hidden}
-.schpic img{display:block;width:100%;height:auto;opacity:1}
+.schview{position:relative;height:320px;overflow:hidden;background:#0a1620;border-radius:8px;
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.schview.grabbing{cursor:grabbing}
+.schstage{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.schstage img{display:block;width:100%;height:auto;pointer-events:none}
 .schmarks{position:absolute;inset:0;pointer-events:none}
 .schmk{position:absolute;width:58px;height:58px;transform:translate(-50%,-50%);border:2.5px solid #e5484d;
   border-radius:50%;box-shadow:0 0 0 2px rgba(229,72,77,.25);animation:schPulse 1.4s ease-in-out infinite}
@@ -389,21 +399,21 @@ option{background:#0f1d2a;color:#dbe8f4}
     <div class="schov" id="schOv">
       <div class="schhd" id="schHd">
         <b>原理图对照</b><span class="schnote" id="schNote">未导入图片</span><span class="sp"></span>
-        <button data-sch="imp">导入图片</button>
+        <button data-sch="imp">导入图片/PDF</button>
         <button data-sch="gen">生成当前原理图</button>
-        <button data-sch="out">−</button><span id="schPct">100%</span><button data-sch="in">+</button>
+        <button data-sch="out">−</button><span id="schPct">100%</span><button data-sch="in">+</button><button data-sch="fit">适应</button><span id="schPgWrap" style="display:none"><button data-sch="pp">上页</button><span id="schPg" style="font-size:11px;color:#9db3c6;margin:0 2px">1/1</span><button data-sch="pn">下页</button></span>
         <button data-sch="chk">对照检查</button>
         <button data-sch="save">导出图片</button>
         <button data-sch="min">收起</button>
         <button data-sch="close">×</button>
       </div>
       <div class="schbd" id="schBd">
-        <div class="schpic" id="schPic"><img id="schImg" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><div class="schmarks" id="schMarks"></div></div>
+        <div class="schview" id="schView"><div class="schstage" id="schStage"><img id="schImg" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><div class="schmarks" id="schMarks"></div></div></div>
         <div class="schlist" id="schList"></div>
       </div>
     </div>
     <button class="schtab" id="schTab">原理图 ▴</button>
-    <input type="file" id="schFile" accept="image/*" hidden>
+    <input type="file" id="schFile" accept="image/*,application/pdf,.pdf" hidden>
   </div>
 
   <aside class="inspect">
@@ -526,7 +536,7 @@ const T = {
   pushbtn: {name:'按钮盒 启/停', cat:'开关与按钮', w:150,h:132, terms:[{x:-75,y:-36,l:'13',k:'NO'},{x:75,y:-36,l:'14',k:'NO'},{x:-75,y:32,l:'11',k:'NC'},{x:75,y:32,l:'12',k:'NC'}], props:{no:false, nc:false}},
   limit:   {name:'行程开关', cat:'工控元件', w:104,h:146, terms:[{x:-30,y:73,l:'COM'},{x:0,y:73,l:'NO'},{x:30,y:73,l:'NC'}], props:{act:false}},
   terminal:{name:'端子排 4 位', cat:'端子与标注', w:164,h:76, terms:[{x:-54,y:-38},{x:-18,y:-38},{x:18,y:-38},{x:54,y:-38}], props:{}},
-  mcb3:    {name:'三相断路器 3P', cat:'配电与保护', w:152,h:116, terms:[{x:-40,y:-58,l:'1'},{x:0,y:-58,l:'3'},{x:40,y:-58,l:'5'},{x:-40,y:58,l:'2'},{x:0,y:58,l:'4'},{x:40,y:58,l:'6'}], props:{closed:true, rated:16, tripped:false}},
+  mcb3:    {name:'空气开关 3P', cat:'配电与保护', w:152,h:116, terms:[{x:-40,y:-58,l:'L1'},{x:0,y:-58,l:'L2'},{x:40,y:-58,l:'L3'},{x:-40,y:58,l:'T1'},{x:0,y:58,l:'T2'},{x:40,y:58,l:'T3'}], props:{closed:true, rated:16, tripped:false}},
   motor3:  {name:'三相异步电动机', cat:'负载', w:140,h:124, terms:[{x:-40,y:-62,l:'U'},{x:0,y:-62,l:'V'},{x:40,y:-62,l:'W'}], props:{}},
   pilot:   {name:'指示灯', cat:'照明与声光', w:92,h:112, terms:[{x:-22,y:56,l:'L'},{x:22,y:56,l:'N'}], props:{color:'红', watt:5}},
   text:    {name:'文字标注',      cat:'端子与标注', w:150,h:34, terms:[], props:{text:'文字标注'}}
@@ -947,7 +957,8 @@ exReg('mcb3n',{
       rr(g,x-16,40,32,14,3); g.fillStyle='#4b5157'; g.fill();
     });
     rr(g,-74,-4,148,20,4); g.fillStyle='#2f343a'; g.fill();
-    rr(g,-20,-2,40,16,3); g.fillStyle= on? '#e9edf1':'#8b939b'; g.fill();
+    c._lv=(c._lv===undefined)?(on?1:0):c._lv+((on?1:0)-c._lv)*0.28;
+    rr(g,-20,-4+5*(1-c._lv),40,16,3); g.fillStyle= on? '#e9edf1':'#8b939b'; g.fill();
     g.strokeStyle='rgba(0,0,0,.3)'; g.stroke();
     txt(g,'C'+(c.props.rated||32),0,-30,10,'#eef3f8',true);
     txt(g, c.props.tripped?'跳闸':(on?'合闸':'分闸'), 0, 26, 8.5, c.props.tripped? '#e5484d':(on?'#1f8a4c':'#7a8998'), true);
@@ -1307,67 +1318,94 @@ exReg('trafo',{
    T0 X0 K50         定时器：X0 持续接通 50×100ms=5s 后 T0 导通（T0 可当触点用）
    C0 X0 K5          计数器：X0 每次上升沿 +1，到 5 次 C0 导通（C0 可当触点用）
    运算：& 与   | 或   ! 非   () 括号 */
-function plcCompile(src){
+/* S7-1200 寻址写法归一：I0.3→X3、Q0.2→Y2、M0.5→M5、T1→T0、C1→C0 */
+function plcNorm(ln){
+  return ln
+    .replace(/\b[Ii](\d)\.(\d)\b/g,(m,a,b)=>'X'+(+a*8+(+b)))
+    .replace(/\b[Qq](\d)\.(\d)\b/g,(m,a,b)=>'Y'+(+a*8+(+b)))
+    .replace(/\b[Mm](\d)\.(\d)\b/g,(m,a,b)=>'M'+(+a*8+(+b)))
+    .replace(/\b[Tt](\d{1,2})\b/g,(m,n)=>'T'+Math.max(0,Math.min(7,(+n)-1)))
+    .replace(/\b[Cc](\d{1,2})\b/g,(m,n)=>'C'+Math.max(0,Math.min(7,(+n)-1)));
+}
+function plcCompile(src,dialect){
   const ls=[];
   String(src||'').split(/[\n\r;]+/).forEach(raw=>{
-    const ln=raw.replace(/#.*$/,'').replace(/\t/g,' ').trim(); if(!ln) return;
-    let m=ln.match(/^([TC])\s*(\d)\s+(.+?)\s+K\s*(\d+)$/i);
+    let ln=raw.replace(/#.*$/,'').replace(/\t/g,' ').trim(); if(!ln) return;
+    if(dialect==='s7') ln=plcNorm(ln);
+    let m=ln.match(/^([TC])\s*(\d{1,2})\s+(.+?)\s+K\s*(\d+)$/i);
     if(m){ const sr=m[3].trim(); if(!/^[XxYyMmTtCc0-9&|!() ]+$/.test(sr)) return;
            ls.push({k:m[1].toUpperCase(),i:+m[2],src:sr,set:+m[4]}); return; }
-    m=ln.match(/^([YM])\s*(\d)\s*=\s*(.+)$/i);
+    m=ln.match(/^([YM])\s*(\d{1,2})\s*=\s*(.+)$/i);
     if(m){ const ex=m[3].trim(); if(!/^[XxYyMmTtCc0-9&|!() ]+$/.test(ex)) return;
            ls.push({k:m[1].toUpperCase(),i:+m[2],ex:ex}); return; }
   });
   return ls;
 }
-function plcExpr(ex,E){
+/* 把一行表达式预编译成函数，扫描时不再做字符串替换（提速） */
+function plcExpr(ex,E,line){
   if(!ex) return null;
-  const js=ex.replace(/([XxYyMmTtCc])\s*(\d)/g,(a,k,i)=>'E.'+k.toUpperCase()+'['+(+i)+']')
-             .replace(/&/g,'&&').replace(/\|/g,'||');
-  try{ return !!Function('E','"use strict";return ('+js+')')(E); }catch(e){ return null; }
+  let fn=line&&line._fn;
+  if(!fn){
+    const js=ex.replace(/([XxYyMmTtCc])\s*(\d{1,2})/g,(a,k,i)=>'E.'+k.toUpperCase()+'['+(+i)+']')
+               .replace(/&/g,'&&').replace(/\|/g,'||');
+    try{ fn=Function('E','"use strict";return ('+js+')'); }catch(e){ fn=function(){ return null; }; }
+    if(line) line._fn=fn;
+  }
+  try{ return !!fn(E); }catch(e){ return null; }
 }
 function plcState(c){
   if(!c._pls){
     c._pls={src:null,lines:[],M:new Array(8).fill(false),
             T:new Array(8).fill(0).map(()=>({acc:0,q:false})),
-            C:new Array(8).fill(0).map(()=>({acc:0,q:false,last:false})),scan:0};
+            C:new Array(8).fill(0).map(()=>({acc:0,q:false,last:false})),scan:0,ms:0};
   }
   const P=c._pls;
   if(P.src!==c.props.prog){
-    P.src=c.props.prog; P.lines=plcCompile(P.src); P.scan=0; P.legacy=false;
+    P.src=c.props.prog;
+    P.lines=plcCompile(P.src, c.type==='plc1200'?'s7':'fx');
+    P.scan=0; P.ms=0;
     P.M.fill(false); P.T.forEach(t=>{t.acc=0;t.q=false;}); P.C.forEach(x=>{x.acc=0;x.q=false;x.last=false;});
   }
   return P;
 }
 /* 执行一次扫描，dt=距上次扫描的毫秒数（定时器累加用） */
 function plcRun(c,IN,dt){
+  const t0=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
   const P=plcState(c);
-  const E={X:(IN||[0,0,0,0]).map(v=>v?1:0),Y:[0,0,0,0],M:P.M,
+  const s7=c.type==='plc1200';
+  const nIn=s7?14:4, nOut=s7?10:4;
+  const X=new Array(nIn).fill(0); (IN||[]).forEach((v,i)=>{ if(i<nIn) X[i]=v?1:0; });
+  const E={X:X,Y:new Array(nOut).fill(0),M:P.M,
            T:P.T.map(t=>t.q?1:0),C:P.C.map(x=>x.q?1:0)};
-  P.lines.forEach(l=>{
-    if(l.k==='Y'){ E.Y[l.i]=plcExpr(l.ex,E)?1:0; return; }
-    if(l.k==='M'){ E.M[l.i]=!!plcExpr(l.ex,E); return; }
+  const n=P.lines.length;
+  for(let i=0;i<n;i++){
+    const l=P.lines[i];
+    if(l.k==='Y'){ E.Y[l.i]=plcExpr(l.ex,E,l)?1:0; continue; }
+    if(l.k==='M'){ E.M[l.i]=!!plcExpr(l.ex,E,l); continue; }
     if(l.k==='T'){
-      const t=P.T[l.i], on=!!plcExpr(l.src,E), pre=l.set*100;
+      const t=P.T[l.i], on=!!plcExpr(l.src,E,l), pre=l.set*100;
       if(on){ t.acc+=Math.max(0,dt||0); if(t.acc>=pre){ t.acc=pre; t.q=true; } }
       else { t.acc=0; t.q=false; }
-      E.T[l.i]=t.q?1:0; return;
+      E.T[l.i]=t.q?1:0; continue;
     }
     if(l.k==='C'){
-      const x=P.C[l.i], on=!!plcExpr(l.src,E);
+      const x=P.C[l.i], on=!!plcExpr(l.src,E,l);
       if(on&&!x.last){ x.acc++; if(x.acc>=l.set) x.q=true; }
-      x.last=on; E.C[l.i]=x.q?1:0; return;
+      x.last=on; E.C[l.i]=x.q?1:0; continue;
     }
-  });
+  }
   P.scan++;
+  const t1=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
+  P.ms=P.ms? P.ms*0.9+(t1-t0)*0.1 : (t1-t0);
   return E.Y.map(v=>!!v);
 }
 /* 扫描线：按各自扫描周期（props.scan）循环执行，与导线是否变化无关 */
 function plcTick(){
-  const list=state.comps.filter(c=>c.type==='plc'); if(!list.length) return;
+  const list=state.comps.filter(c=>c.type==='plc'||c.type==='plc1200'); if(!list.length) return;
   const now=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
   let ch=false;
   list.forEach(c=>{
+    if(!c._pwr){ c._plsT=0; return; }            /* 未上电不扫描，省算力 */
     const per=Math.min(300,Math.max(5,+c.props.scan||20));
     const last=+c._plsT||0;
     if(last && now-last<per) return;
@@ -1380,12 +1418,16 @@ function plcTick(){
   if(ch) simulate();
   /* 选中 PLC 时轻量刷新面板上的扫描/IO 数值（不重绘整块面板，避免输入框失焦） */
   const sc=compById(state.selId);
-  if(sc&&sc.type==='plc'){
+  if(sc&&(sc.type==='plc'||sc.type==='plc1200') && now-(state._plcUiT||0)>100){
+    state._plcUiT=now;
+    const s7=sc.type==='plc1200';
     const P=sc._pls, put=(id,t)=>{ const el=document.getElementById(id); if(el&&el.textContent!==t) el.textContent=t; };
-    put('plcScanInfo',(P?P.scan:0)+' 次 · '+(P?P.lines.length:0)+' 行');
-    put('plcMInfo',(P?P.M:[]).map((v,i)=>'M'+i+(v?'●':'○')).join(' '));
-    put('plcInInfo',(sc._in||[0,0,0,0]).map((v,i)=>'X'+i+(v?'●':'○')).join(' '));
-    put('plcOutInfo',(sc._out||[0,0,0,0]).map((v,i)=>'Y'+i+(v?'●':'○')).join(' '));
+    put('plcScanInfo',(P?P.scan:0)+' 次 · '+(P?P.lines.length:0)+' 行 · '+(P?(P.ms||0).toFixed(2):'0')+' ms');
+    put('plcMInfo',(P?P.M:[]).map((v,i)=>'M'+(s7?('0.'+i):i)+(v?'●':'○')).join(' '));
+    const txtIO=(arr,n,lab)=>{ const a=arr||new Array(n).fill(0); let h='';
+      for(let i=0;i<n;i++) h+=lab(i)+(a[i]?'●':'○')+' '; return h; };
+    put('plcInInfo',s7?txtIO(sc._in,14,i=>'I'+(i<8?0:1)+'.'+(i%8)):txtIO(sc._in,4,i=>'X'+i));
+    put('plcOutInfo',s7?txtIO(sc._out,10,i=>'Q'+(i<8?0:1)+'.'+(i%8)):txtIO(sc._out,4,i=>'Y'+i));
   }
 }
 exReg('plc',{
@@ -1471,6 +1513,114 @@ exReg('plc',{
     /* 底部电源铭牌 */
     rr(g,-100,126,200,18,3); g.fillStyle='#e9eef3'; g.fill();
     txt(g,'L   N        24V+   0V',-78,135,7.5,'#26313c');
+  },
+  ctrls:[]
+});
+/* ---------------- 西门子 S7-1200 ---------------- */
+/* 程序按 S7 写法：# 注释
+   Q0.0 = I0.0 & !I0.1     输出 Q0.0~Q0.3
+   M0.0 = I0.0 | M0.0 & !I0.1   中间位 M0.0~M0.7（自锁）
+   T1 I0.0 K30             定时器 T1：I0.0 接通 30×100ms=3s 后 T1 为 1
+   C1 I0.0 K5              计数器 C1：I0.0 每来一次上升沿 +1，满 5 次为 1 */
+exReg('plc1200',{
+  name:'S7-1200 PLC', cat:'工控元件', w:252, h:500,
+  terms:(()=>{
+    const L=[], R=[];
+    for(let i=0;i<8;i++) L.push({x:-118,y:-96+i*20,l:'I0.'+i});      /* 0-7   I0.0~I0.7 */
+    L.push({x:-118,y:66,l:'1M'});                                    /* 8     1M */
+    for(let i=0;i<6;i++) L.push({x:-118,y:88+i*20,l:'I1.'+i});       /* 9-14  I1.0~I1.5 */
+    for(let i=0;i<8;i++) R.push({x:118,y:-96+i*20,l:'Q0.'+i});       /* 15-22 Q0.0~Q0.7 */
+    R.push({x:118,y:66,l:'3L+'});                                    /* 23    3L+ */
+    R.push({x:118,y:88,l:'Q1.0'});                                   /* 24    Q1.0 */
+    R.push({x:118,y:108,l:'Q1.1'});                                  /* 25    Q1.1 */
+    R.push({x:118,y:128,l:'2M'});                                    /* 26    2M */
+    return L.concat(R,[{x:-62,y:230,l:'L+'},{x:0,y:230,l:'M'},{x:62,y:230,l:'PE'}]);  /* 27-29 */
+  })(),
+  props:{prog:'Q0.0 = I0.0', scan:20}, sz:[236,470], des:['PLC','S7-1200'],
+  branch:c=>{
+    const on=(c._out||[]);
+    const br=[
+      {a:27,b:28,R:2600,E:0},          /* L+ ↔ M：供电监测 → _coilV */
+      {a:23,b:27,R:0.05,E:0},          /* 3L+ 与 L+ 内部相连 */
+      {a:26,b:28,R:0.05,E:0},          /* 2M 与 M 内部相连 */
+      {a:8,b:28,R:0.05,E:0}            /* 1M 与 M 内部相连 */
+    ];
+    for(let i=0;i<14;i++){ const t=(i<8?i:9+(i-8)); br.push({a:t,b:8,R:1500,E:0}); }  /* DI → 1M */
+    for(let i=0;i<10;i++){ const t=(i<8?15+i:(i===8?24:25)); br.push({a:23,b:t,R:on[i]?0.35:1e9,E:0}); } /* DQ ← 3L+ */
+    return br;
+  },
+  chk:c=>{
+    let ch=false;
+    const pwr=(c._coilV||0)>14;
+    if(!!c._pwr!==pwr){ c._pwr=pwr; ch=true; }
+    const bv=c._bv||[];
+    const IN=[];
+    /* 支路顺序：0 供电监测 / 1 3L+/L+ / 2 2M/M / 3 1M/M / 4~17 DI / 18~27 DQ */
+    for(let i=0;i<14;i++){ IN.push(pwr && (bv[4+i]||0)>10 ? 1:0); }
+    c._in=IN.map(v=>!!v);
+    const key=IN.join('')+'#'+(c.props.prog||'');
+    if(key!==c._inKey){
+      c._inKey=key;
+      const Y=plcRun(c,IN,0);
+      if(!c._out||Y.length!==c._out.length||Y.some((v,i)=>!!c._out[i]!==v)){ c._out=Y; ch=true; }
+    }
+    return ch;
+  },
+  phys:(g,c)=>{
+    sh(g,16,.45);
+    /* 机身 */
+    rr(g,-112,-145,224,392,10);
+    g.fillStyle=fg(g,0,-145,0,190,[[0,'#4d545b'],[.42,'#363c43'],[1,'#20242a']]); g.fill();
+    nosh(g);
+    g.strokeStyle='rgba(255,255,255,.10)'; g.lineWidth=1; rr(g,-112,-145,224,392,10); g.stroke();
+    /* 顶部铭牌 */
+    rr(g,-104,-139,208,42,4); g.fillStyle=fg(g,0,-139,0,-97,[[0,'#f2f6fa'],[1,'#c4ced9']]); g.fill();
+    g.strokeStyle='rgba(0,0,0,.10)'; g.lineWidth=1; rr(g,-104,-139,208,42,4); g.stroke();
+    txt(g,'SIEMENS',-76,-129,12.5,'#149a5b',true);
+    txt(g,'SIMATIC S7-1200',-75,-118,8,'#22303c',true);
+    txt(g,'CPU 1214C  DC/DC/DC',-75,-107,6.6,'#4c5c6a');
+    const pwr=!!c._pwr, blink=Math.floor((state.tick||0)/16)%2;
+    g.beginPath(); g.arc(80,-126,4.4,0,7);
+    if(pwr){ g.shadowColor='#37e884'; g.shadowBlur=10; }
+    g.fillStyle= pwr? (blink?'#3ff08d':'#1d7a49') : '#243029'; g.fill(); g.shadowBlur=0;
+    g.beginPath(); g.arc(80,-108,4.4,0,7); g.fillStyle= c._err? '#ff5a52':'#2a2f34'; g.fill();
+    txt(g,'RUN',70,-126,6.2,pwr?'#0d5b38':'rgba(60,80,95,.5)',true);
+    txt(g,'ERR',70,-108,6.2,'rgba(60,80,95,.45)',true);
+    /* I / Q 状态灯阵：I 14 个（2×7）、Q 10 个（2×5） */
+    rr(g,-102,-96,204,124,5); g.fillStyle=fg(g,0,-96,0,28,[[0,'#232a31'],[1,'#14181d']]); g.fill();
+    g.strokeStyle='rgba(255,255,255,.06)'; g.lineWidth=1; rr(g,-102,-96,204,124,5); g.stroke();
+    for(let i=0;i<14;i++){
+      const col=i%7, row=(i/7)|0, x=-88+col*26, y=-86+row*16;
+      const on=c._in&&c._in[i];
+      g.beginPath(); g.arc(x,y,4.2,0,7);
+      if(on){ g.shadowColor='#37e884'; g.shadowBlur=12; }
+      g.fillStyle=on?'#37e884':'#26302a'; g.fill(); g.shadowBlur=0;
+    }
+    txt(g,'I0.0 — I1.5  ·  DI 14',0,-58,6.4,'rgba(150,255,200,.5)',true);
+    for(let i=0;i<10;i++){
+      const col=i%5, row=(i/5)|0, x=-64+col*32, y=-44+row*16;
+      const on=c._out&&c._out[i];
+      g.beginPath(); g.arc(x,y,4.2,0,7);
+      if(on){ g.shadowColor='#ffb648'; g.shadowBlur=12; }
+      g.fillStyle=on?'#ffb648':'#2b2519'; g.fill(); g.shadowBlur=0;
+    }
+    txt(g,'Q0.0 — Q1.1  ·  DQ 10',0,-14,6.4,'rgba(255,215,150,.55)',true);
+    txt(g,'SIMATIC  S7-1200',0,6,8.4,'rgba(155,205,245,.45)',true);
+    txt(g,'DI 14 / DQ 10 · 24VDC · SCAN '+(c._pls?c._pls.scan:0)+' 次 '+((c._pls&&c._pls.ms)||0).toFixed(2)+'ms',0,17,6,pwr?'rgba(120,225,170,.5)':'rgba(255,255,255,.22)',true);
+    for(let k=0;k<14;k++){ rr(g,-98,36+k*9,196,4,2); g.fillStyle='rgba(0,0,0,.22)'; g.fill(); }
+    txt(g,'MAC  00-1B-1F-44-8A-2C',0,176,5.6,'rgba(180,200,220,.22)',true);
+    /* 左右接线端子排 */
+    rr(g,-114,-104,22,304,3); g.fillStyle='#1b2025'; g.fill();
+    rr(g,92,-104,22,244,3); g.fillStyle='#1b2025'; g.fill();
+    for(let i=0;i<15;i++){ const y=-96+i*20; if(i===8){ continue; } rr(g,-112,y-8,18,16,2); g.fillStyle='#3f464e'; g.fill(); }
+    rr(g,-112,58,18,16,2); g.fillStyle='#4a525a'; g.fill();
+    for(let i=0;i<12;i++){ const y=-96+i*20; rr(g,94,y-8,18,16,2); g.fillStyle='#3f464e'; g.fill(); }
+    /* 底部电源端子 */
+    rr(g,-96,204,192,20,3); g.fillStyle='#1b2025'; g.fill();
+    txt(g,'L+        M        PE',0,214,8,'rgba(215,228,242,.8)',true);
+    /* 端子螺钉 */
+    for(let i=0;i<15;i++){ const y=-96+i*20; screw(g,-118,y,3.8); }
+    for(let i=0;i<12;i++){ const y=-96+i*20; screw(g,118,y,3.8); }
   },
   ctrls:[]
 });
@@ -1993,7 +2143,25 @@ const hist = [], future = [];
 
 function newComp(type,x,y,rot){
   const d = JSON.parse(JSON.stringify(T[type].props));
+  if(type) pushRecent(type);
   return {id:'c'+(uid++), type, x, y, rot:rot||0, props:d};
+}
+/* ---------- 最近使用的元件（最多 8 个，存本地） ---------- */
+function loadRecent(){
+  try{ const a=JSON.parse(localStorage.getItem('dsim_recent')||'[]');
+    state.recent=Array.isArray(a)?a.filter(k=>T[k]).slice(0,8):[];
+  }catch(_){ state.recent=[]; }
+}
+function pushRecent(type){
+  if(!T[type]) return;
+  const a=(state.recent||[]).filter(k=>k!==type);
+  a.unshift(type);
+  state.recent=a.slice(0,8);
+  try{ localStorage.setItem('dsim_recent',JSON.stringify(state.recent)); }catch(_){ }
+  if(typeof renderPalette==='function'){
+    /* 等本次放置/拖拽结束再刷新「最近使用」，避免打断拖拽 */
+    setTimeout(()=>{ if(!(typeof palDrag!=='undefined'&&palDrag)) { try{ renderPalette(); }catch(_){ } } },60);
+  }
 }
 function compById(id){ return state.comps.find(c=>c.id===id); }
 
@@ -2429,7 +2597,8 @@ function bodyPhys(g,c){
       rr(g,-15,-30,30,58,4); g.fillStyle='#bab5a7'; g.fill();
       g.strokeStyle='rgba(0,0,0,.12)'; g.stroke();
       const up = p.closed && !p.tripped;
-      const ly = up? -28 : 4;
+      c._lv=(c._lv===undefined)?(up?1:0):c._lv+((up?1:0)-c._lv)*0.28;
+      const ly = -28 + 32*(1-c._lv);
       sh(g,6,.4);
       rr(g,-11,ly,22,23,3); g.fillStyle=fg(g,0,ly,0,ly+23,[[0,'#5f5f67'],[1,'#25252a']]); g.fill();
       nosh(g);
@@ -2749,16 +2918,19 @@ function bodyPhys(g,c){
       nosh(g);
       g.strokeStyle='rgba(0,0,0,.16)'; g.lineWidth=1; rr(g,-76,-58,152,116,6); g.stroke();
       const up=p.closed&&!p.tripped;
+      c._lv=(c._lv===undefined)?(up?1:0):c._lv+((up?1:0)-c._lv)*0.28;
+      const hy=-24+26*(1-c._lv);
       [-40,0,40].forEach(x=>{
         g.fillStyle='#6d6d73'; g.beginPath(); g.arc(x,-50,8,0,7); g.fill();
         g.beginPath(); g.arc(x,50,8,0,7); g.fill();
         rr(g,x-13,-26,26,52,4); g.fillStyle='#bab5a7'; g.fill();
         sh(g,5,.35);
-        rr(g,x-9, up?-24: 2, 18, 20, 3);
-        g.fillStyle=fg(g,0,up?-24:2,0,up?0:22,[[0,'#5f5f67'],[1,'#25252a']]); g.fill();
+        rr(g,x-9, hy, 18, 20, 3);
+        g.fillStyle=fg(g,0,hy,0,hy+20,[[0,'#5f5f67'],[1,'#25252a']]); g.fill();
         nosh(g);
       });
-      txt(g,'C'+p.rated,0,-36,8,'#3a3a3a',true);
+      txt(g,'C'+p.rated,0,-40,8,'#3a3a3a',true);
+      txt(g, p.tripped?'跳闸':(up?'合闸':'分闸'), 0, 42, 8.5, p.tripped? '#e5484d':(up?'#1f8a4c':'#7a8998'), true);
       if(p.tripped){ g.beginPath(); g.arc(64,-44,4,0,7); g.fillStyle='#e5484d'; g.fill(); }
       break;
     }
@@ -2838,7 +3010,7 @@ const SSZ={ac220:[44,44],dc12:[44,44],breaker:[30,46],rcd:[30,46],fuse:[24,46],
   ammeter:[42,42],voltmeter:[42,42],text:[110,26],
   ac380:[52,46],contactor:[190,244],relay:[92,150],thermal:[112,172],timer:[98,150],
   pushbtn:[92,100],limit:[70,122],terminal:[118,50],mcb3:[104,100],motor3:[92,100],pilot:[46,46]};
-const DESIG={ac220:['AC','单相电源'],dc12:['PS','直流电源'],ac380:['AC','三相电源'],breaker:['QF','空气开关'],rcd:['QF','漏电保护'],mcb3:['QF','3P断路器'],fuse:['FU','熔断器'],sw1:['SA','单开'],sw2:['SA','双控'],socket:['XS','插座'],lamp:['H','灯'],pilot:['HL','指示灯'],buzz:['HA','蜂鸣器'],motor:['M','电动机'],ammeter:['A','电流表'],voltmeter:['V','电压表'],contactor:['KM','接触器'],relay:['KA','继电器'],timer:['KT','时间继电器'],
+const DESIG={ac220:['AC','单相电源'],dc12:['PS','直流电源'],ac380:['AC','三相电源'],breaker:['QF','空气开关'],rcd:['QF','漏电保护'],mcb3:['QF','3P空开'],fuse:['FU','熔断器'],sw1:['SA','单开'],sw2:['SA','双控'],socket:['XS','插座'],lamp:['H','灯'],pilot:['HL','指示灯'],buzz:['HA','蜂鸣器'],motor:['M','电动机'],ammeter:['A','电流表'],voltmeter:['V','电压表'],contactor:['KM','接触器'],relay:['KA','继电器'],timer:['KT','时间继电器'],
   thermal:['FR','热继电器'],mcb3:['QF','3P断路器'],motor3:['M','三相电动机'],pushbtn:['SB','按钮'],limit:['SQ','行程开关'],terminal:['XT','端子排']};
 
 function bodySchem(g,c){
@@ -3654,6 +3826,11 @@ cv.addEventListener('pointermove',e=>{
   const {x:wx,y:wy}=toWorld(sx,sy);
   const c=compById(drag.id);
   if(!c) return;
+  if(!drag.moved){
+    /* 手指/鼠标轻微抖动不算拖动，保证点击能正常触发开关动作 */
+    const jit=Math.hypot(wx-(c.x+drag.dx), wy-(c.y+drag.dy))*state.zoom;
+    if(jit<5) return;
+  }
   const nx=Math.round((wx-drag.dx)/5)*5, ny=Math.round((wy-drag.dy)/5)*5;
   if(nx!==c.x||ny!==c.y){ c.x=nx; c.y=ny; drag.moved=true; state.dirty=true; }
 });
@@ -3971,6 +4148,16 @@ function renderPalette(){
   const groups={};
   keys.forEach(k=>{ (groups[T[k].cat]=groups[T[k].cat]||[]).push(k); });
   let html='';
+  if(!keyword && curCat==='全部'){
+    const rec=(state.recent||[]).slice(0,8);
+    html+='<div class="group recg"><h4>最近使用 <span style="color:#aab4bf;font-weight:400">'+rec.length+'/8</span></h4><div class="items rec">';
+    for(let i=0;i<8;i++){
+      const k=rec[i];
+      if(k && T[k]) html+='<div class="item'+(state.placing===k?' on':'')+'" data-t="'+k+'"><canvas data-icon="'+k+'"></canvas><span>'+T[k].name+'</span></div>';
+      else html+='<div class="item empty"><span>空</span></div>';
+    }
+    html+='</div></div>';
+  }
   Object.keys(groups).forEach(cat=>{
     html+='<div class="group"><h4>'+cat+' <span style="color:#aab4bf;font-weight:400">'+groups[cat].length+'</span></h4><div class="items">';
     groups[cat].forEach(k=>{
@@ -4083,19 +4270,31 @@ function renderInspector(){
   if(c.type==='text'){
     h+='<div class="row"><span class="k">文字</span><input type="text" value="'+(p.text||'')+'" data-field="text"></div>';
   }
-  if(c.type==='plc'){
-    const P=c._pls||{scan:0,lines:[]};
-    h+='<div class="row" style="display:block"><span class="k">PLC 程序（每行一条，# 后注释）</span>'+
+  if(c.type==='plc'||c.type==='plc1200'){
+    const P=c._pls||{scan:0,lines:[],ms:0,M:[],};
+    const s7=c.type==='plc1200';
+    const nm=s7?'S7-1200':'FX';
+    const iLab=i=>s7?('I'+(i<8?0:1)+'.'+(i%8)):('X'+i), oLab=i=>s7?('Q'+(i<8?0:1)+'.'+(i%8)):('Y'+i), mLab=i=>s7?('M0.'+i):('M'+i);
+    const iArr=s7?new Array(14).fill(0):[0,0,0,0], oArr=s7?new Array(10).fill(0):[0,0,0,0];
+    const ex=s7? 'Q0.0 = I0.0 &amp; !I0.1' : 'Y0 = X0 &amp; !X1';
+    h+='<div class="row" style="display:block"><span class="k">'+nm+' 程序（每行一条，# 后注释）</span>'+
        '<textarea data-field="prog" rows="7" spellcheck="false" style="width:100%;margin-top:6px;font:12px/1.6 ui-monospace,Consolas,monospace;background:#0d1620;color:#cfe3f5;border:1px solid rgba(120,175,225,.3);border-radius:6px;padding:6px 8px;resize:vertical">'+
        (p.prog||'')+'</textarea>'+
-       '<div style="font-size:10.5px;line-height:1.6;color:#7f97ab;margin-top:4px">Y0=X0 · M1=M0&amp;X1 · Y0=X0|X1 · T0 X0 K50（延时 5s）· C0 X0 K5（计 5 次）</div></div>'+
+       '<div style="font-size:10.5px;line-height:1.6;color:#7f97ab;margin-top:4px">'+ex+
+       (s7?' · I0.0~I1.5 / Q0.0~Q1.1 / M0.0~M0.7 全部可用 · T1 I0.0 K30（延时 3s）· C1 I0.0 K5（计 5 次）'
+           :' · M1=M0&amp;X1 · Y0=X0|X1 · T0 X0 K50（延时 5s） · C0 X0 K5（计 5 次）')+'</div></div>'+
        '<div class="btnrow"><button data-act="plcImp">导入程序</button><button data-act="plcExp">导出程序</button></div>'+
        '<div class="btnrow"><button data-act="plcDemo">示例程序</button><button data-act="plcClr">清空程序</button></div>'+
        '<div class="row"><span class="k">扫描周期</span><input type="number" min="5" max="300" step="5" value="'+(p.scan||20)+'" data-field="scan"></div>'+
-       '<div class="row"><span class="k">已扫描</span><span class="v" id="plcScanInfo">'+P.scan+' 次 · '+P.lines.length+' 行</span></div>'+
-       '<div class="row"><span class="k">内部 M</span><span class="v" id="plcMInfo">'+((c._pls?c._pls.M:[]).map((v,i)=>'M'+i+(v?'●':'○')).join(' ')||'—')+'</span></div>'+
-       '<div class="row"><span class="k">输入 X</span><span class="v" id="plcInInfo">'+((c._in||[0,0,0,0]).map((v,i)=>'X'+i+(v?'●':'○')).join(' '))+'</span></div>'+
-       '<div class="row"><span class="k">输出 Y</span><span class="v" id="plcOutInfo">'+((c._out||[0,0,0,0]).map((v,i)=>'Y'+i+(v?'●':'○')).join(' '))+'</span></div>';
+       '<div class="row"><span class="k">已扫描</span><span class="v" id="plcScanInfo">'+P.scan+' 次 · '+P.lines.length+' 行 · '+(P.ms||0).toFixed(2)+' ms</span></div>'+
+       '<div class="row"><span class="k">供电</span><span class="v" style="color:'+(c._pwr?'#2fbb76':'#e0a24a')+'">'+(c._pwr?'正常 '+((c._coilV||0)).toFixed(0)+'V':'无 24V 供电')+'</span></div>'+
+       '<div class="row"><span class="k" style="white-space:nowrap">内部M</span><span class="v" id="plcMInfo">'+((P.M||[]).map((v,i)=>mLab(i)+(v?'●':'○')).join(' ')||'—')+'</span></div>'+
+       '<div class="row" style="display:block"><span class="k">输入 I</span>'+
+         '<div class="v" id="plcInInfo" style="font:10.5px/1.6 ui-monospace,Consolas,monospace;color:#9fd6b5;word-break:break-all;margin-top:3px">'+
+         (c._in||iArr).map((v,i)=>iLab(i)+(v?'●':'○')).join(' ')+'</div></div>'+
+       '<div class="row" style="display:block"><span class="k">输出 Q</span>'+
+         '<div class="v" id="plcOutInfo" style="font:10.5px/1.6 ui-monospace,Consolas,monospace;color:#e8c184;word-break:break-all;margin-top:3px">'+
+         (c._out||oArr).map((v,i)=>oLab(i)+(v?'●':'○')).join(' ')+'</div></div>';
   }
   if(T[c.type].stat) h+=T[c.type].stat(c);
   (T[c.type].ctrls||[]).forEach(function(ct){
@@ -4148,6 +4347,10 @@ function renderInspector(){
       if(act==='pressno'&&c2) c2.props.no=!c2.props.no;
       if(act==='pressnc'&&c2) c2.props.nc=!c2.props.nc;
       if(act==='actlim'&&c2) c2.props.act=!c2.props.act;
+      if(act==='plcDemo'&&c2&&c2.type==='plc1200'){
+        c2.props.prog='# S7-1200 示例：I0.0 启动 / I0.1 停止 / Q0.0 自锁\nM0.0 = I0.0 | M0.0 & !I0.1\nQ0.0 = M0.0\n# I0.2 接通 1.5s 后 Q0.1 输出\nT1 I0.2 K15\nQ0.1 = T1\n# I0.3 每来 3 次，Q0.2 输出\nC1 I0.3 K3\nQ0.2 = C1';
+        c2._pls=null; c2._inKey=null; state.dirty=true; simulate(); renderInspector(); toast('已载入 S7-1200 示例程序');
+      }
       if(act==='plcDemo'&&c2){
         c2.props.prog='# X0 启动 / X1 停止 / Y0 自锁\nM0 = X0 | M0 & !X1\nY0 = M0\n# X2 持续接通 1.5s，T0 动作点亮 Y1\nT0 X2 K15\nY1 = T0\n# X3 每来 3 次计数，C0 点亮 Y2\nC0 X3 K3\nY2 = C0';
         c2._pls=null; c2._inKey=null; state.dirty=true; simulate(); toast('已载入示例程序');
@@ -4451,8 +4654,8 @@ function plcImportFile(file,id){
     let txt=String(fr.result||'').replace(/^\ufeff/,'').replace(/\r/g,'');
     try{ const j=JSON.parse(txt); if(j&&typeof j.prog==='string') txt=j.prog; }catch(_){}
     const c=compById(id||state.selId);
-    if(!c||c.type!=='plc'){ toast('请先选中一个 PLC 元件'); return; }
-    const good=txt.split(/\n/).filter(l=>/^\s*([YMC]\s*\d\s*=|T\s*\d|C\s*\d|#)/i.test(l));
+    if(!c||(c.type!=='plc'&&c.type!=='plc1200')){ toast('请先选中一个 PLC 元件'); return; }
+    const good=txt.split(/\n/).filter(l=>/^\s*([A-Za-z][\w.]*\s*=|T\s*\d|C\s*\d|#)/i.test(l));
     if(!good.length){ toast('文件里没有可识别的 PLC 语句'); return; }
     c.props.prog=good.join('\n'); c._pls=null; c._inKey=null;
     state.dirty=true; simulate(); renderInspector();
@@ -4463,12 +4666,14 @@ function plcImportFile(file,id){
 }
 function importFile(file){
   if(!file) return;
+  if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name)){ toast('PDF 请在「原理图」浮层里用「导入图片/PDF」载入'); return; }
   const fr=new FileReader();
   fr.onload=()=>{
     const txt=String(fr.result||'');
     let d=null; try{ d=JSON.parse(txt); }catch(e){}
     if(d&&d.comps){ applyProject(d); return; }
-    const plc=compById(state.selId)&&compById(state.selId).type==='plc'?compById(state.selId):state.comps.filter(c=>c.type==='plc')[0];
+    const isP=x=>x&&(x.type==='plc'||x.type==='plc1200');
+    const plc=isP(compById(state.selId))?compById(state.selId):state.comps.filter(isP)[0];
     if(plc){ plcImportFile(file,plc.id); return; }
     toast('文件无法识别：画布是 .json 工程，PLC 程序请选中 PLC 后「导入程序」');
   };
@@ -4486,7 +4691,7 @@ document.getElementById('zFit').onclick=()=>{ fitView(); };
 
 
 /* ================= 原理图对照 / 导出 ================= */
-const SCH={on:false,min:false,img:null,name:'',sc:1,bind:null};
+const SCH={on:false,min:false,img:null,name:'',s:1,tx:8,ty:8,bind:null};
 function desigOf(c){
   const dd=DESIG[c.type]?DESIG[c.type][0]:(EXDES[c.type]?EXDES[c.type][0]:'');
   if(!dd) return (T[c.type]&&T[c.type].name)||'元件';
@@ -4515,8 +4720,7 @@ function circuitIssues(){
     if(c.type==='lamp'||c.type==='pilot'||c.type==='motor'||c.type==='buzz'){
       if(Math.abs(r.i||0)<0.004) out.push({lv:'warn',cid:c.id,msg:nm+' 没有电流，回路不通或电压不足'});
     }
-    if((c.type==='breaker'||c.type==='rcd'||c.type==='mcb3') && (!c.props.closed||c.props.tripped))
-      out.push({lv:'warn',cid:c.id,msg:nm+(c.props.tripped?' 已跳闸':' 处于分闸状态')});
+    if(c.props.tripped) out.push({lv:'warn',cid:c.id,msg:nm+' 已跳闸，点击可复位合闸'});
     if(c.type==='fuse'&&c.props.blown) out.push({lv:'err',cid:c.id,msg:nm+' 已熔断'});
     if((c.type==='sw1'||c.type==='sw2'||c.type==='pushbtn'||c.type==='limit')){
       const anyV=Math.abs(r.i||0)>0.002;
@@ -4526,18 +4730,106 @@ function circuitIssues(){
   return out;
 }
 function schEl(id){ return document.getElementById(id); }
+function schApply(){
+  const st=schEl('schStage'); if(!st) return;
+  st.style.transform='translate('+SCH.tx+'px,'+SCH.ty+'px) scale('+SCH.s+')';
+  schEl('schPct').textContent=Math.round(SCH.s*100)+'%';
+}
+function schZoomTo(ns,cx,cy){
+  const v=schEl('schView'); if(!v) return;
+  const k=Math.min(6,Math.max(0.05,ns));
+  const r=v.getBoundingClientRect();
+  if(cx===undefined){ cx=r.width/2; cy=r.height/2; }
+  SCH.tx=cx-(cx-SCH.tx)*(k/SCH.s);
+  SCH.ty=cy-(cy-SCH.ty)*(k/SCH.s);
+  SCH.s=k; schApply();
+}
+function schFit(){
+  const v=schEl('schView'), img=schEl('schImg');
+  if(!v||!SCH.img||!img.naturalWidth) return;
+  const iw=img.naturalWidth, ih=img.naturalHeight;
+  schEl('schStage').style.width=iw+'px';
+  const vw=v.clientWidth||420, vh=v.clientHeight||320;
+  /* 按宽度适配：竖版 PDF/长图也能看清字，超出部分可上下拖动 */
+  const k=Math.min(3,(vw-14)/iw);
+  SCH.s=Math.max(0.04,Math.min(4,k));
+  SCH.tx=(vw-iw*SCH.s)/2; SCH.ty=(ih*SCH.s<=vh-8)? (vh-ih*SCH.s)/2 : 6;
+  schApply();
+}
+/* ---------- PDF 原理图：按需加载 pdf.js，逐页渲染成图片 ---------- */
+let _pdfjs=null;
+function loadPdfJs(){
+  if(_pdfjs) return Promise.resolve(_pdfjs);
+  const base='https://fastly.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+  const getScript=()=> new Promise((res,rej)=>{
+    if(window.pdfjsLib) return res();
+    const el=document.createElement('script');
+    el.src=base+'build/pdf.min.js';
+    el.onload=()=>res(); el.onerror=()=>rej(new Error('pdf.js 加载失败'));
+    document.head.appendChild(el);
+  });
+  return getScript().then(()=> new Promise(res=>{
+    const lib=window.pdfjsLib;
+    /* 用 blob 承载 worker：跨域 Worker 会被浏览器拦，blob 与页面同源 */
+    fetch(base+'build/pdf.worker.min.js').then(r=>r.text()).then(t=>{
+      lib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([t],{type:'text/javascript'}));
+      _pdfjs=lib; res(lib);
+    }).catch(()=>{ lib.GlobalWorkerOptions.workerSrc=base+'build/pdf.worker.min.js'; _pdfjs=lib; res(lib); });
+  }));
+}
+function schPdfPage(n){
+  const P=SCH.pdf; if(!P) return Promise.resolve();
+  n=Math.max(1,Math.min(P.pages,n)); P.page=n;
+  return P.doc.getPage(n).then(pg=>{
+    const vp0=pg.getViewport({scale:1});
+    const sc=Math.min(3.2,Math.max(1.8,1500/vp0.width));
+    const vp=pg.getViewport({scale:sc});
+    const cv2=document.createElement('canvas');
+    cv2.width=Math.round(vp.width); cv2.height=Math.round(vp.height);
+    const g2=cv2.getContext('2d');
+    g2.fillStyle='#fff'; g2.fillRect(0,0,cv2.width,cv2.height);
+    return pg.render({canvasContext:g2,viewport:vp}).promise.then(()=>{
+      SCH.img=cv2.toDataURL('image/png');
+      SCH.name=P.name+' 第'+n+'/'+P.pages+'页';
+      SCH.s=1; SCH.tx=8; SCH.ty=8;
+      schRender(); setTimeout(schFit,60);
+    });
+  }).catch(()=>toast('PDF 这一页渲染失败'));
+}
+function schLoadPdf(file){
+  toast('正在解析 PDF…');
+  loadPdfJs().then(lib=>{
+    const fr=new FileReader();
+    fr.onload=()=>{
+      lib.getDocument({data:new Uint8Array(fr.result)}).promise.then(doc=>{
+        SCH.pdf={doc:doc,page:1,pages:doc.numPages,name:file.name.replace(/\.pdf$/i,'').slice(0,22)};
+        SCH.on=true; SCH.min=false;
+        return schPdfPage(1);
+      }).then(()=>toast('PDF 已载入，共 '+SCH.pdf.pages+' 页')).catch(()=>toast('PDF 解析失败（可能已加密）'));
+    };
+    fr.onerror=()=>toast('文件读取失败');
+    fr.readAsArrayBuffer(file);
+  }).catch(()=>toast('网络不可用，pdf.js 加载失败'));
+}
 function schRender(){
-  const img=schEl('schImg'), pic=schEl('schPic');
+  const img=schEl('schImg');
   schEl('schOv').classList.toggle('on',SCH.on&&!SCH.min);
   schEl('schTab').classList.toggle('on',SCH.on&&SCH.min);
   const btn=schEl('btnSchOv'); if(btn) btn.classList.toggle('on',SCH.on);
-  schEl('schPct').textContent=Math.round(SCH.sc*100)+'%';
   schEl('schNote').textContent=SCH.img? (SCH.name||'已导入') : '未导入图片';
-  pic.style.width=(100*SCH.sc)+'%';
-  if(SCH.img){ if(img.getAttribute('src')!==SCH.img) img.src=SCH.img; img.style.display='block'; }
-  else { img.removeAttribute('src'); img.style.display='none'; }
-  schRenderMarks();
-  schRenderList();
+  const pw=schEl('schPgWrap'); if(pw){
+    pw.style.display=SCH.pdf?'inline':'none';
+    if(SCH.pdf) schEl('schPg').textContent=SCH.pdf.page+'/'+SCH.pdf.pages;
+  }
+  if(SCH.img){
+    if(img.getAttribute('src')!==SCH.img){
+      img.onload=()=>{ schFit(); };
+      img.src=SCH.img;
+      if(img.complete&&img.naturalWidth) schFit(); else setTimeout(()=>{ if(img.complete) schFit(); },120);
+    }
+    img.style.display='block';
+  } else { img.removeAttribute('src'); img.style.display='none'; schApply(); }
+  schApply(); schRenderMarks(); schRenderList();
 }
 function schRenderMarks(){
   const box=schEl('schMarks');
@@ -4581,7 +4873,7 @@ function schRenderList(){
 /* 生成当前画布的原理图图片（dataURL） */
 function schemDataURL(){
   if(!state.comps.length) return '';
-  const pad=64;
+  const pad=26;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   state.comps.forEach(c=>{
     const t=T[c.type]||{w:120,h:120}, w=(t.w||120)/2, h=(t.h||120)/2, a=(c.rot||0)*Math.PI/180;
@@ -4621,18 +4913,22 @@ function schExport(){
 }
 /* 交互 */
 (function(){
-  const ov=schEl('schOv'), hd=schEl('schHd'), pic=schEl('schPic'), file=schEl('schFile');
-  schEl('btnSchOv').onclick=()=>{ SCH.on=!SCH.on; SCH.min=false; schRender(); if(SCH.on) schRenderList(); };
+  const ov=schEl('schOv'), hd=schEl('schHd'), view=schEl('schView'), file=schEl('schFile');
+  schEl('btnSchOv').onclick=()=>{ SCH.on=!SCH.on; SCH.min=false; schRender(); if(SCH.on){ setTimeout(()=>{ if(SCH.img) schFit(); },60); } };
   schEl('schTab').onclick=()=>{ SCH.min=false; schRender(); };
   ov.addEventListener('click',ev=>{
     const b=ev.target.closest('[data-sch]'); if(!b) return;
     const k=b.dataset.sch;
     if(k==='close'){ SCH.on=false; SCH.min=false; schRender(); }
     if(k==='min'){ SCH.min=true; schRender(); }
-    if(k==='in'){ SCH.sc=Math.min(3,SCH.sc*1.25); schRender(); }
-    if(k==='out'){ SCH.sc=Math.max(.35,SCH.sc*0.8); schRender(); }
+    if(k==='in'){ schZoomTo(SCH.s*1.25); }
+    if(k==='out'){ schZoomTo(SCH.s/1.25); }
+    if(k==='fit'){ schFit(); }
+    if(k==='pp'&&SCH.pdf){ schPdfPage(SCH.pdf.page-1); }
+    if(k==='pn'&&SCH.pdf){ schPdfPage(SCH.pdf.page+1); }
     if(k==='imp'){ file.click(); }
-    if(k==='gen'){ const u=schemDataURL(); if(!u){ toast('画布为空'); return; } SCH.img=u; SCH.name='当前画布'; SCH.sc=1; schRender(); }
+    if(k==='gen'){ const u=schemDataURL(); if(!u){ toast('画布为空'); return; }
+      SCH.pdf=null; SCH.img=u; SCH.name='当前画布'; SCH.s=1; SCH.tx=8; SCH.ty=8; schRender(); setTimeout(schFit,60); }
     if(k==='save'){ schExport(); }
     if(k==='chk'){ simulate(); state.dirty=false; state._issues=circuitIssues(); schRender();
       const n=(state._issues||[]).filter(x=>x.lv==='err').length;
@@ -4640,28 +4936,88 @@ function schExport(){
   });
   file.onchange=()=>{
     const f=file.files&&file.files[0]; if(!f) return;
+    if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)){ schLoadPdf(f); file.value=''; return; }
+    SCH.pdf=null;
     const fr=new FileReader();
-    fr.onload=()=>{ SCH.img=String(fr.result||''); SCH.name=f.name.slice(0,26); SCH.sc=1; SCH.on=true; SCH.min=false; schRender(); };
+    fr.onload=()=>{ SCH.pdf=null; SCH.img=String(fr.result||''); SCH.name=f.name.slice(0,26);
+      SCH.on=true; SCH.min=false; SCH.s=1; SCH.tx=8; SCH.ty=8; schRender(); setTimeout(schFit,80); };
     fr.onerror=()=>toast('图片读取失败');
     fr.readAsDataURL(f);
     file.value='';
   };
-  /* 在图上点选，把错误元件标注到原理图对应位置 */
-  pic.addEventListener('click',ev=>{
-    if(!SCH.bind) return;
-    const r=pic.getBoundingClientRect();
-    const x=Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width));
-    const y=Math.min(1,Math.max(0,(ev.clientY-r.top)/r.height));
-    const c=compById(SCH.bind);
-    if(c){ c._sm={x:x,y:y}; toast('已标注 '+desigOf(c)+'，接线出错时会在此处画红圈'); }
-    SCH.bind=null; schRender();
+
+  /* ---- 原理图自由缩放 / 拖动 ---- */
+  const ptrs=new Map();
+  let pan=null, moved=false, pinch=null;
+  const rel=(ev)=>{ const r=view.getBoundingClientRect(); return {x:ev.clientX-r.left,y:ev.clientY-r.top}; };
+  view.addEventListener('pointerdown',ev=>{
+    if(!SCH.img) return;
+    try{ view.setPointerCapture&&view.setPointerCapture(ev.pointerId); }catch(_){ }
+    ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+    if(ptrs.size===1){
+      pan={sx:ev.clientX,sy:ev.clientY,tx:SCH.tx,ty:SCH.ty}; moved=false; view.classList.add('grabbing');
+    } else if(ptrs.size===2){
+      const a=[...ptrs.values()];
+      pinch={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y), s:SCH.s,
+             cx:(a[0].x+a[1].x)/2, cy:(a[0].y+a[1].y)/2, tx:SCH.tx, ty:SCH.ty};
+      pan=null;
+    }
   });
-  /* 拖动浮层 */
+  view.addEventListener('pointermove',ev=>{
+    if(!ptrs.has(ev.pointerId)) return;
+    ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+    if(pinch&&ptrs.size>=2){
+      const a=[...ptrs.values()];
+      const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+      const cx=(a[0].x+a[1].x)/2, cy=(a[1].y+a[0].y)/2;
+      const r=view.getBoundingClientRect();
+      const lx=cx-r.left, ly=cy-r.top;
+      const k=Math.min(6,Math.max(0.05,pinch.s*(d/(pinch.d||1))));
+      const lx0=pinch.cx-r.left, ly0=pinch.cy-r.top;
+      SCH.s=k;
+      SCH.tx=lx-(lx0-pinch.tx)*(k/pinch.s);
+      SCH.ty=ly-(ly0-pinch.ty)*(k/pinch.s);
+      schApply(); moved=true;
+      return;
+    }
+    if(pan){
+      const dx=ev.clientX-pan.sx, dy=ev.clientY-pan.sy;
+      if(Math.hypot(dx,dy)>3) moved=true;
+      SCH.tx=pan.tx+dx; SCH.ty=pan.ty+dy; schApply();
+    }
+  });
+  const pend=ev=>{
+    if(pan&&!moved&&SCH.bind){          /* 轻点：把错误元件标注到图上的位置 */
+      const p=rel(ev);
+      const rect=schEl('schStage').getBoundingClientRect();
+      const x=Math.min(1,Math.max(0,(ev.clientX-rect.left)/rect.width));
+      const y=Math.min(1,Math.max(0,(ev.clientY-rect.top)/rect.height));
+      const c=compById(SCH.bind);
+      if(c){ c._sm={x:x,y:y}; toast('已标注 '+desigOf(c)+'，接线出错时会在此处画红圈'); }
+      SCH.bind=null; schRender();
+    }
+    ptrs.delete(ev.pointerId);
+    if(ptrs.size===0){ pan=null; pinch=null; moved=false; view.classList.remove('grabbing'); }
+    else if(ptrs.size===1){ pinch=null; }
+  };
+  view.addEventListener('pointerup',pend);
+  view.addEventListener('pointercancel',pend);
+  /* 滚轮缩放（以鼠标位置为中心） */
+  view.addEventListener('wheel',ev=>{
+    if(!SCH.img) return;
+    ev.preventDefault();
+    const p=rel(ev);
+    schZoomTo(SCH.s*(ev.deltaY<0?1.12:1/1.12), p.x, p.y);
+  },{passive:false});
+  /* 双击复位到适应大小 */
+  view.addEventListener('dblclick',()=>{ if(SCH.img) schFit(); });
+
+  /* 拖动浮层（顶栏） */
   let dg=null;
   hd.addEventListener('pointerdown',ev=>{
     if(ev.target.closest('button')) return;
     dg={x:ev.clientX,y:ev.clientY,l:ov.offsetLeft,t:ov.offsetTop};
-    hd.setPointerCapture&&hd.setPointerCapture(ev.pointerId);
+    try{ hd.setPointerCapture&&hd.setPointerCapture(ev.pointerId); }catch(_){ }
   });
   hd.addEventListener('pointermove',ev=>{
     if(!dg) return;
@@ -4676,6 +5032,7 @@ function schExport(){
 
 /* ---------- 启动 ---------- */
 function boot(){
+  loadRecent();
   renderCats();
   renderPalette();
   renderInspector();
