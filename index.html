@@ -1452,7 +1452,7 @@ function plcTick(){
     const txtIO=(arr,n,lab)=>{ const a=arr||new Array(n).fill(0); let h='';
       for(let i=0;i<n;i++) h+=lab(i)+(a[i]?'●':'○')+' '; return h; };
     put('plcInInfo',s7?txtIO(sc._in,Math.max(14,(sc._in||[]).length),i=>'I'+Math.floor(i/8)+'.'+(i%8)):txtIO(sc._in,4,i=>'X'+i));
-    put('plcOutInfo',s7?txtIO(sc._out,Math.max(10,Math.min(32,(sc._out||[]).length)),i=>'Q'+Math.floor(i/8)+'.'+(i%8)):txtIO(sc._out,4,i=>'Y'+i));
+    put('plcOutInfo',s7?txtIO(sc._out,14,i=>'Q'+Math.floor(i/8)+'.'+(i%8)):txtIO(sc._out,4,i=>'Y'+i));
   }
 }
 exReg('plc',{
@@ -1548,7 +1548,7 @@ exReg('plc',{
    T1 I0.0 K30             定时器 T1：I0.0 接通 30×100ms=3s 后 T1 为 1
    C1 I0.0 K5              计数器 C1：I0.0 每来一次上升沿 +1，满 5 次为 1 */
 exReg('plc1200',{
-  name:'S7-1200 PLC', cat:'工控元件', w:252, h:500,
+  name:'S7-1200 PLC', cat:'工控元件', w:252, h:536,
   terms:(()=>{
     const L=[], R=[];
     for(let i=0;i<8;i++) L.push({x:-118,y:-96+i*20,l:'I0.'+i});      /* 0-7   I0.0~I0.7 */
@@ -1559,9 +1559,10 @@ exReg('plc1200',{
     R.push({x:118,y:88,l:'Q1.0'});                                   /* 24    Q1.0 */
     R.push({x:118,y:108,l:'Q1.1'});                                  /* 25    Q1.1 */
     R.push({x:118,y:128,l:'2M'});                                    /* 26    2M */
-    return L.concat(R,[{x:-62,y:230,l:'L+'},{x:0,y:230,l:'M'},{x:62,y:230,l:'PE'}]);  /* 27-29 */
+    for(let i=0;i<4;i++) R.push({x:118,y:148+i*20,l:'Q1.'+(2+i)});   /* 30-33 Q1.2~Q1.5 */
+    return L.concat(R,[{x:-62,y:262,l:'L+'},{x:0,y:262,l:'M'},{x:62,y:262,l:'PE'}]);  /* 27-29 电源, 34 BUS */
   })(),
-  props:{prog:'Q0.0 = I0.0', scan:20}, sz:[236,470], des:['PLC','S7-1200'],
+  props:{prog:'Q0.0 = I0.0', scan:20}, sz:[236,512], des:['PLC','S7-1200'],
   branch:c=>{
     const on=(c._out||[]);
     const br=[
@@ -1572,6 +1573,7 @@ exReg('plc1200',{
     ];
     for(let i=0;i<14;i++){ const t=(i<8?i:9+(i-8)); br.push({a:t,b:8,R:1500,E:0}); }  /* DI → 1M */
     for(let i=0;i<10;i++){ const t=(i<8?15+i:(i===8?24:25)); br.push({a:23,b:t,R:on[i]?0.35:1e9,E:0}); } /* DQ ← 3L+ */
+    for(let i=0;i<4;i++){ br.push({a:23,b:30+i,R:on[10+i]?0.35:1e9,E:0}); }                            /* Q1.2~Q1.5 */
     return br;
   },
   chk:c=>{
@@ -1580,7 +1582,7 @@ exReg('plc1200',{
     if(!!c._pwr!==pwr){ c._pwr=pwr; ch=true; }
     const bv=c._bv||[];
     /* 背板总线上的扩展模块：第 k 个占 I(k+2).0~.7 / Q(k+2).0~.7（即 X16+k*8） */
-    const exts=state.comps.filter(e=>e.type==='plext'&&e._host===c.id).sort((a,b)=>a.id-b.id);
+    const exts=state.comps.filter(e=>e.type==='plext'&&e._host===c.id).sort((a,b)=>a.x-b.x);
     const nExt=Math.min(2,exts.length);
     const IN=new Array(nExt?32:14).fill(0);
     /* 支路顺序：0 供电监测 / 1 3L+/L+ / 2 2M/M / 3 1M/M / 4~17 DI / 18~27 DQ */
@@ -1605,7 +1607,7 @@ exReg('plc1200',{
   phys:(g,c)=>{
     sh(g,16,.45);
     /* 机身 */
-    rr(g,-112,-145,224,392,10);
+    rr(g,-112,-145,224,413,10);
     g.fillStyle=fg(g,0,-145,0,190,[[0,'#4d545b'],[.42,'#363c43'],[1,'#20242a']]); g.fill();
     nosh(g);
     g.strokeStyle='rgba(255,255,255,.10)'; g.lineWidth=1; rr(g,-112,-145,224,392,10); g.stroke();
@@ -1623,16 +1625,16 @@ exReg('plc1200',{
     txt(g,'RUN',70,-126,6.2,pwr?'#0d5b38':'rgba(60,80,95,.5)',true);
     txt(g,'ERR',70,-108,6.2,'rgba(60,80,95,.45)',true);
     /* I / Q 状态灯阵：I0/I1/Q0/Q1 四组，左侧带组标 */
-    rr(g,-102,-96,204,152,5); g.fillStyle=fg(g,0,-96,0,56,[[0,'#232a31'],[1,'#14181d']]); g.fill();
-    g.strokeStyle='rgba(255,255,255,.06)'; g.lineWidth=1; rr(g,-102,-96,204,152,5); g.stroke();
+    rr(g,-102,-104,204,168,5); g.fillStyle=fg(g,0,-104,0,64,[[0,'#232a31'],[1,'#14181d']]); g.fill();
+    g.strokeStyle='rgba(255,255,255,.06)'; g.lineWidth=1; rr(g,-102,-104,204,168,5); g.stroke();
     const grp=[
       {cap:'I0.0–I0.7', n:8, kind:'I', base:0},
       {cap:'I1.0–I1.5', n:6, kind:'I', base:8},
       {cap:'Q0.0–Q0.7', n:8, kind:'Q', base:0},
-      {cap:'Q1.0–Q1.1', n:2, kind:'Q', base:8}
+      {cap:'Q1.0–Q1.5', n:6, kind:'Q', base:8}
     ];
     grp.forEach((G,gi)=>{
-      const y=-84+gi*22;
+      const y=-92+gi*22;
       txtL(g,G.cap,-86,y,6, G.kind==='I'?'rgba(150,235,190,.62)':'rgba(255,210,150,.66)');
       for(let k=0;k<G.n;k++){
         const x=-24+k*17, idx=G.base+k;
@@ -1644,22 +1646,22 @@ exReg('plc1200',{
         g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=.7; g.stroke();
       }
     });
-    txt(g,'DI 14  ·  DQ 10',0,38,6.8,'rgba(190,215,235,.42)',true);
+    txt(g,'DI 14  ·  DQ 14',0,38,6.8,'rgba(190,215,235,.42)',true);
     txt(g,'SIMATIC S7-1200  ·  SCAN '+(c._pls?c._pls.scan:0)+' 次  '+((c._pls&&c._pls.ms)||0).toFixed(2)+'ms',0,49,6,pwr?'rgba(120,225,170,.5)':'rgba(255,255,255,.22)',true);
     for(let k=0;k<13;k++){ rr(g,-98,60+k*9,196,4,2); g.fillStyle='rgba(0,0,0,.22)'; g.fill(); }
     txt(g,'MAC  00-1B-1F-44-8A-2C',0,182,5.6,'rgba(180,200,220,.22)',true);
     /* 左右接线端子排 */
     rr(g,-114,-104,22,304,3); g.fillStyle='#1b2025'; g.fill();
-    rr(g,92,-104,22,244,3); g.fillStyle='#1b2025'; g.fill();
+    rr(g,92,-104,22,324,3); g.fillStyle='#1b2025'; g.fill();
     for(let i=0;i<15;i++){ const y=-96+i*20; if(i===8){ continue; } rr(g,-112,y-8,18,16,2); g.fillStyle='#3f464e'; g.fill(); }
     rr(g,-112,58,18,16,2); g.fillStyle='#4a525a'; g.fill();
-    for(let i=0;i<12;i++){ const y=-96+i*20; rr(g,94,y-8,18,16,2); g.fillStyle='#3f464e'; g.fill(); }
+    for(let i=0;i<16;i++){ const y=-96+i*20; rr(g,94,y-8,18,16,2); g.fillStyle='#3f464e'; g.fill(); }
     /* 底部电源端子 */
-    rr(g,-96,204,192,20,3); g.fillStyle='#1b2025'; g.fill();
-    txt(g,'L+        M        PE',0,214,8,'rgba(215,228,242,.8)',true);
+    rr(g,-96,236,192,20,3); g.fillStyle='#1b2025'; g.fill();
+    txt(g,'L+        M        PE',0,246,8,'rgba(215,228,242,.8)',true);
     /* 端子螺钉 */
     for(let i=0;i<15;i++){ const y=-96+i*20; screw(g,-118,y,3.8); }
-    for(let i=0;i<12;i++){ const y=-96+i*20; screw(g,118,y,3.8); }
+    for(let i=0;i<16;i++){ const y=-96+i*20; screw(g,118,y,3.8); }
   },
   ctrls:[]
 });
@@ -1707,7 +1709,11 @@ exReg('plext',{
     /* 主机地址提示 */
     const host=compById(c._host);
     const slot=host? (state.comps.filter(x=>x.type==='plext'&&x._host&&x._host===c._host).sort((a,b)=>a.id-b.id).indexOf(c)+2):2;
-    txt(g, host? ('I'+slot+'.0–I'+slot+'.7   Q'+slot+'.0–Q'+slot+'.7') : '未连接主机 PLC', 0, -101, 6.6,
+    /* 端子标号直接显示 PLC 实际地址：I2.x / Q2.x */
+    c._tl=[];
+    for(let i=0;i<8;i++){ c._tl[i]='I'+slot+'.'+i; c._tl[9+i]='Q'+slot+'.'+i; }
+    c._tl[8]='1M'; c._tl[17]='24V'; c._tl[18]='0V';
+    txt(g, host? ('I'+slot+'.0–I'+slot+'.7   Q'+slot+'.0–Q'+slot+'.7') : '未插入主机右侧', 0, -101, 6.6,
         host? 'rgba(140,230,185,.8)' : 'rgba(255,140,120,.85)', true);
     /* 状态灯 */
     const pwr=!!c._pwr;
@@ -1732,7 +1738,7 @@ exReg('plext',{
     /* 底部总线接口 */
     rr(g,-22,132,44,7,2); g.fillStyle='#15191e'; g.fill();
     /* 端子排 */
-    rr(g,-99,-104,15,200,3); g.fillStyle='#1b2025'; g.fill();
+    rr(g,-99,-104,15,252,3); g.fillStyle='#1b2025'; g.fill();
     rr(g,84,-104,15,224,3); g.fillStyle='#1b2025'; g.fill();
     for(let i=0;i<8;i++){ const y=-94+i*22; rr(g,-96,y-8,13,16,2); g.fillStyle='#3f464e'; g.fill(); }
     rr(g,-96,76,13,16,2); g.fillStyle='#4a525a'; g.fill();
@@ -2402,8 +2408,56 @@ function gauss(A,b){
   return x;
 }
 
+/* 扩展模块：贴住 S7-1200 右侧（或前一块扩展右侧）即视为插在背板总线上 */
+function bindExt(){
+  const wOf=c=>{ const t=T[c.type]; return (c.rot%180)?t.h:t.w; };
+  const plcs=state.comps.filter(c=>c.type==='plc1200');
+  const exts=state.comps.filter(c=>c.type==='plext').sort((a,b)=>a.x-b.x);
+  exts.forEach(e=>{ e._host=null; });
+  exts.forEach(e=>{
+    let id=null, best=1e9;
+    plcs.forEach(p=>{
+      const dx=(e.x-wOf(e)/2)-(p.x+wOf(p)/2);
+      if(dx>=-18&&dx<=40&&Math.abs(e.y-p.y)<190&&Math.abs(dx)<best){ best=Math.abs(dx); id=p.id; }
+    });
+    if(!id) exts.forEach(o=>{
+      if(o===e||!o._host) return;
+      const dx=(e.x-wOf(e)/2)-(o.x+wOf(o)/2);
+      if(dx>=-18&&dx<=40&&Math.abs(e.y-o.y)<190&&Math.abs(dx)<best){ best=Math.abs(dx); id=o._host; }
+    });
+    if(e._host!==id){ e._host=id; e._inKey=''; }
+  });
+  /* 已插上的模块：左右两侧标号翻到机身上，避免与主机/邻块的标号叠在一起 */
+  state.comps.forEach(c=>{ c._mntL=false; c._mntR=false; });
+  exts.forEach(e=>{
+    if(!e._host) return;
+    e._mntL=true;
+    const h=compById(e._host); if(h) h._mntR=true;
+    exts.forEach(o=>{ if(o!==e&&o._host===e._host&&Math.abs(o.x-e.x)<(T.plext.w+6)&&o.x>e.x) e._mntR=true; });
+  });
+}
+
+/* 拖到主机（或前一块扩展）右侧附近自动吸附插上，像真机扣合 */
+function snapMount(c){
+  if(!c||c.type!=='plext') return false;
+  const wOf=x=>{ const t=T[x.type]; return (x.rot%180)?t.h:t.w; };
+  const bases=state.comps.filter(p=>p.type==='plc1200'||(p.type==='plext'&&p!==c&&p._host));
+  let best=null,bd=1e9;
+  bases.forEach(p=>{
+    const gap=(c.x-wOf(c)/2)-(p.x+wOf(p)/2);
+    if(gap>-90&&gap<90&&Math.abs(c.y-p.y)<200&&Math.abs(gap)<bd){ bd=Math.abs(gap); best=p; }
+  });
+  if(!best) return false;
+  let x=best.x+wOf(best)/2+wOf(c)/2+16;
+  state.comps.filter(o=>o.type==='plext'&&o!==c&&Math.abs(o.y-best.y)<8)
+    .sort((a,b)=>a.x-b.x).forEach(o=>{ if(Math.abs(o.x-x)<wOf(o)*0.6) x=o.x+wOf(o)+2; });
+  c.x=Math.round(x); c.y=best.y; c._inKey='';
+  return true;
+}
+
 function simulate(depth){
   depth = depth||0;
+  bindExt();
   const idx=new Map(), names=[];
   const node=(cid,t)=>{ const k=cid+'|'+t; if(!idx.has(k)){idx.set(k,names.length);names.push(k);} return idx.get(k); };
 
@@ -2418,6 +2472,13 @@ function simulate(depth){
     const na=node(w.a.c,w.a.t), nb=node(w.b.c,w.b.t);
     wn[w.id]=[na,nb];
     brs.push({a:na, b:nb, R:0.002, E:0, ph:0, bi:-1, ref:w});
+  });
+  /* 背板总线供电：已用 BUS 连上主机的扩展模块由主机 L+/M 供电，不需外接 24V */
+  state.comps.forEach(e=>{
+    if(e.type!=='plext'||!e._host) return;
+    const h=compById(e._host); if(!h||h.type!=='plc1200') return;
+    brs.push({a:node(e.id,17), b:node(h.id,27), R:0.15, E:0, ph:0, bi:-1, ref:e});
+    brs.push({a:node(e.id,18), b:node(h.id,28), R:0.15, E:0, ph:0, bi:-1, ref:e});
   });
 
   const N=names.length;
@@ -2524,15 +2585,6 @@ function simulate(depth){
     }
   });
 
-  /* 扩展模块归属最近的 S7-1200（背板总线，自动绑定） */
-  const _s7s=state.comps.filter(c=>c.type==='plc1200');
-  state.comps.forEach(e=>{
-    if(e.type!=='plext') return;
-    let best=null, bd=1e9;
-    _s7s.forEach(p=>{ const d=Math.hypot(p.x-e.x,p.y-e.y); if(d<bd){ bd=d; best=p; } });
-    const id=(bd<560&&best)? best.id : null;
-    if(e._host!==id){ e._host=id; e._inKey=''; }
-  });
 
   state.comps.forEach(c=>{ if(CHK[c.type] && CHK[c.type](c)) changed=true; });
 
@@ -3364,22 +3416,51 @@ function drawTerm(p,d,r,tc){
 function termChip(c,t){
   const d=T[c.type].terms[t]; if(!d||d.hid||!d.l) return;
   const a=c.rot*Math.PI/180;
-  const ux=d.x*Math.cos(a)-d.y*Math.sin(a), uy=d.x*Math.sin(a)+d.y*Math.cos(a);
+  const ca=Math.cos(a), sa=Math.sin(a);
+  const ux=d.x*ca-d.y*sa, uy=d.x*sa+d.y*ca;
   const off=(state.mode==='phys'?21:17);
   /* 标签朝“最近的那条边”垂直推出：同一排端子标签自然对齐成一条直线 */
   const r90=((c.rot||0)%180)!==0;
   const W=((r90? (T[c.type].h||80) : (T[c.type].w||80)))/2, H=((r90? (T[c.type].w||80) : (T[c.type].h||80)))/2;
   const dUp=uy+H, dDn=H-uy, dLf=ux+W, dRt=W-ux;
   const m=Math.min(dUp,dDn,dLf,dRt);
-  let ox=0, oy=0;
-  if(m===dUp) oy=-off; else if(m===dDn) oy=off; else if(m===dLf) ox=-off; else ox=off;
-  const x=c.x+ux+ox, y=c.y+uy+oy;
-  const s0=String(d.l).replace(/\s*(NO|NC)$/,'');
+  let ox=0, oy=0, vert=false;                 /* vert=标签在上下边（横向排列） */
+  if(m===dUp){ oy=-off; vert=true; } else if(m===dDn){ oy=off; vert=true; }
+  else if(m===dLf){ ox=-off; } else { ox=off; }
+  if(!vert){ if(c._mntL&&ox<0) ox=off; else if(c._mntR&&ox>0) ox=-off; }
+
+  /* 相邻端子间距：横向排列时看左右间距，竖向排列时看上下间距 */
+  const ts=T[c.type].terms;
+  let ph=999, pv=999;
+  for(let i=0;i<ts.length;i++){
+    const q=ts[i]; if(q===d||q.hid) continue;
+    const qx=q.x*ca-q.y*sa, qy=q.x*sa+q.y*ca;
+    if(Math.abs(qy-uy)<1.2) ph=Math.min(ph, Math.abs(qx-ux));
+    if(Math.abs(qx-ux)<1.2) pv=Math.min(pv, Math.abs(qy-uy));
+  }
+  const s0=String((c._tl&&c._tl[t])||d.l||'').replace(/\s*(NO|NC)$/,'');
   const k=termK(d);
   ctx.save();
+  let fs=9.5;
   ctx.font='bold 9.5px -apple-system,"PingFang SC",sans-serif';
-  const tw=ctx.measureText(s0).width;
-  rr(ctx,x-tw/2-5,y-7.5,tw+10,15,4);
+  let tw=ctx.measureText(s0).width;
+  /* 标签太宽会连成一条线：先缩字号，仍放不下就上下交错两排 */
+  if(vert){
+    if(tw+12>ph && ph<900){
+      fs=Math.max(7.5, 9.5*(ph-3)/Math.max(8,tw+5));
+      ctx.font='bold '+fs.toFixed(1)+'px -apple-system,"PingFang SC",sans-serif';
+      tw=ctx.measureText(s0).width;
+    }
+    if(tw+8>ph && ph<900){ oy += (t%2? 1:-1)*9; }   /* 交错排布，避免串成一条 */
+  }else if(pv<14){                                   /* 竖向排列端子过密 */
+    oy += 0;
+    fs=Math.max(7.5, 9.5*pv/16);
+    ctx.font='bold '+fs.toFixed(1)+'px -apple-system,"PingFang SC",sans-serif';
+    tw=ctx.measureText(s0).width;
+  }
+  const x=c.x+ux+ox, y=c.y+uy+oy;
+  const bh=Math.min(15, Math.max(11, 2*fs-4));
+  rr(ctx,x-tw/2-4.5,y-bh/2,tw+9,bh,4);
   ctx.fillStyle='rgba(9,20,31,.96)'; ctx.fill();
   ctx.strokeStyle= k==='NO'? 'rgba(47,207,110,.8)' : (k==='NC'? 'rgba(229,72,77,.8)' : 'rgba(150,185,215,.55)');
   ctx.lineWidth=1.1; ctx.stroke();
@@ -3494,19 +3575,6 @@ function draw(){
   } else drawGrid();
   ctx.setTransform(DPR*state.zoom,0,0,DPR*state.zoom,DPR*state.pan.x,DPR*state.pan.y);
   state.comps.forEach(c=>drawComp(c,'body'));
-  /* 背板总线示意：扩展模块 → 主机 */
-  state.comps.forEach(c=>{
-    if(c.type!=='plext'||!c._host) return;
-    const h=compById(c._host); if(!h) return;
-    const x1=c.x, y1=c.y-T.plext.h/2-2;
-    const hx=h.x, hy=h.y-T.plc1200.h/2-2;
-    const my=Math.min(y1,hy)-26;
-    ctx.save();
-    ctx.setLineDash([6/state.zoom,4/state.zoom]);
-    ctx.strokeStyle='rgba(90,200,155,.40)'; ctx.lineWidth=2/state.zoom;
-    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x1,my); ctx.lineTo(hx,my); ctx.lineTo(hx,hy); ctx.stroke();
-    ctx.restore();
-  });
   const segKey=(p,q)=>{
     const horiz=Math.abs(p.y-q.y)<3;
     return (horiz? 'h'+Math.round(p.y/5) : 'v'+Math.round(p.x/5));
@@ -4043,6 +4111,10 @@ function endPtr(e){
   if(d && d.kind==='move' && e.type==='pointerup' && !d.moved && d.tap){
     d.tap();
   }
+  if(d && d.kind==='move' && d.moved && e.type==='pointerup'){
+    const c=compById(d.id);
+    if(c&&snapMount(c)){ state.dirty=true; bindExt(); simulate(); toast('已插到主机背板'); }
+  }
   if(d && d.release) d.release();
   ptrs.delete(e.pointerId);
   clearTimeout(pressTimer); pressAt=null;
@@ -4465,13 +4537,13 @@ function renderInspector(){
     const s7=c.type==='plc1200';
     const nm=s7?'S7-1200':'FX';
     const iLab=i=>s7?('I'+Math.floor(i/8)+'.'+(i%8)):('X'+i), oLab=i=>s7?('Q'+Math.floor(i/8)+'.'+(i%8)):('Y'+i), mLab=i=>s7?('M0.'+i):('M'+i);
-    const iArr=s7?new Array((c._in&&c._in.length)||14).fill(0):[0,0,0,0], oArr=s7?new Array(10).fill(0):[0,0,0,0];
+    const iArr=s7?new Array((c._in&&c._in.length)||14).fill(0):[0,0,0,0], oArr=s7?new Array(14).fill(0):[0,0,0,0];
     const ex=s7? 'Q0.0 = I0.0 &amp; !I0.1' : 'Y0 = X0 &amp; !X1';
     h+='<div class="row" style="display:block"><span class="k">'+nm+' 程序（每行一条，# 后注释）</span>'+
        '<textarea data-field="prog" rows="7" spellcheck="false" style="width:100%;margin-top:6px;font:12px/1.6 ui-monospace,Consolas,monospace;background:#0d1620;color:#cfe3f5;border:1px solid rgba(120,175,225,.3);border-radius:6px;padding:6px 8px;resize:vertical">'+
        (p.prog||'')+'</textarea>'+
        '<div style="font-size:10.5px;line-height:1.6;color:#7f97ab;margin-top:4px">'+ex+
-       (s7?' · I0.0~I1.5 / Q0.0~Q1.1 / M0.0~M0.7 全部可用 · T1 I0.0 K30（延时 3s）· C1 I0.0 K5（计 5 次）'
+       (s7?' · I0.0~I1.5 / Q0.0~Q1.5 / M0.0~M0.7 全部可用 · T1 I0.0 K30（延时 3s）· C1 I0.0 K5（计 5 次）'
            :' · M1=M0&amp;X1 · Y0=X0|X1 · T0 X0 K50（延时 5s） · C0 X0 K5（计 5 次）')+'</div></div>'+
        '<div class="btnrow"><button data-act="plcImp">导入程序</button><button data-act="plcExp">导出程序</button></div>'+
        '<div class="btnrow"><button data-act="plcDemo">示例程序</button><button data-act="plcClr">清空程序</button></div>'+
@@ -4484,18 +4556,18 @@ function renderInspector(){
          (c._in||iArr).map((v,i)=>iLab(i)+(v?'●':'○')).join(' ')+'</div></div>'+
        '<div class="row" style="display:block"><span class="k">输出 Q</span>'+
          '<div class="v" id="plcOutInfo" style="font:10.5px/1.6 ui-monospace,Consolas,monospace;color:#e8c184;word-break:break-all;margin-top:3px">'+
-         (c._out||oArr).map((v,i)=>oLab(i)+(v?'●':'○')).join(' ')+'</div></div>';
+         (s7? (c._out||oArr).slice(0,14) : (c._out||oArr)).map((v,i)=>oLab(i)+(v?'●':'○')).join(' ')+'</div></div>';
   }
   if(c.type==='plext'){
     const host=compById(c._host);
     const slot=host? (state.comps.filter(x=>x.type==='plext'&&x._host&&x._host===c._host).sort((a,b)=>a.id-b.id).indexOf(c)+2):2;
     const bits=(arr,n)=>{ let o=''; for(let i=0;i<n;i++) o+=(arr&&arr[i]?'●':'○'); return o||'—'; };
-    h+='<div class="row"><span class="k">背板主机</span><span class="v" style="color:'+(host?'#2fbb76':'#e5484d')+'">'+(host?('已连接 · '+slot+' 号槽'):'未连接（靠近 S7-1200 自动绑定）')+'</span></div>'+
+    h+='<div class="row"><span class="k">背板连接</span><span class="v" style="color:'+(host?'#2fbb76':'#e5484d')+'">'+(host?('已连接 · '+slot+' 号槽'):'未插入 · 拖到 S7-1200 右侧自动插上')+'</span></div>'+
        '<div class="row"><span class="k">输入地址</span><span class="v">I'+slot+'.0 ~ I'+slot+'.7</span></div>'+
        '<div class="row"><span class="k">输出地址</span><span class="v">Q'+slot+'.0 ~ Q'+slot+'.7</span></div>'+
        '<div class="row"><span class="k">DI 状态</span><span class="v" style="font:11px ui-monospace,Consolas,monospace;color:#9fd6b5">'+bits(c._in,8)+'</span></div>'+
        '<div class="row"><span class="k">DQ 状态</span><span class="v" style="font:11px ui-monospace,Consolas,monospace;color:#e8c184">'+bits(c._out,8)+'</span></div>'+
-       '<div class="row"><span class="k">供电</span><span class="v" style="color:'+(c._pwr?'#2fbb76':'#e0a24a')+'">'+(c._pwr?'正常 '+((c._coilV||0)).toFixed(0)+'V':'无 24V 供电')+'</span></div>';
+       '<div class="row"><span class="k">供电</span><span class="v" style="color:'+(c._pwr?'#2fbb76':'#e0a24a')+'">'+(c._pwr?(host?'背板供电 '+((c._coilV||0)).toFixed(0)+'V':'外接供电 '+((c._coilV||0)).toFixed(0)+'V'):'无供电')+'</span></div>';
   }
   if(T[c.type].stat) h+=T[c.type].stat(c);
   (T[c.type].ctrls||[]).forEach(function(ct){
