@@ -927,6 +927,16 @@ function oneBtn(type,name,col,mode){
     ctrls:[]
   });
 });
+exReg('pilot24',{
+  name:'24V指示灯', cat:'照明与声光', w:92, h:112,
+  terms:[{x:-22,y:56,l:'+'},{x:22,y:56,l:'-'}],
+  props:{color:'绿', watt:2},
+  sz:[46,46], des:['HL','24V指示灯'],
+  branch:c=>[{a:0,b:1,R:Math.max(24*24/Math.max(c.props.watt||2,1),120),E:0}],
+  chk:()=>false,
+  phys:(g,c)=>drawPilotBody(g,c),
+  ctrls:[]
+});
 oneBtn('bnR','自复位按钮(红)','#d2453f','mo');
 oneBtn('bnG','自复位按钮(绿)','#2fa955','mo');
 oneBtn('blR','自锁式按钮(红)','#d2453f','lt');
@@ -2761,7 +2771,7 @@ function drawPilotBody(g,c){
   g.fill();
   g.strokeStyle='rgba(0,0,0,.18)'; g.lineWidth=1.2; g.stroke();
   g.beginPath(); g.ellipse(-9,-20,8,5,-0.6,0,7); g.fillStyle='rgba(255,255,255,.55)'; g.fill();
-  txt(g,cname+'色指示',0,42,8.5,'#6b6455');
+  txt(g,c.type==='pilot24'?'24V直流指示':cname+'色指示',0,42,8.5,'#6b6455');
 }
 
 function bodyPhys(g,c){
@@ -3194,8 +3204,8 @@ const SSZ={ac220:[44,44],dc12:[44,44],breaker:[30,46],rcd:[30,46],fuse:[24,46],
   sw1:[46,40],sw2:[46,40],socket:[46,54],lamp:[46,46],buzz:[42,42],motor:[46,46],
   ammeter:[42,42],voltmeter:[42,42],text:[110,26],
   ac380:[52,46],contactor:[190,244],relay:[92,150],thermal:[112,172],timer:[98,150],
-  pushbtn:[92,100],limit:[70,122],terminal:[118,50],mcb3:[104,100],motor3:[92,100],pilot:[46,46],pilotR:[46,46],pilotY:[46,46],pilotG:[46,46]};
-const DESIG={ac220:['AC','单相电源'],dc12:['PS','直流电源'],ac380:['AC','三相电源'],breaker:['QF','空气开关'],rcd:['QF','漏电保护'],mcb3:['QF','3P空开'],fuse:['FU','熔断器'],sw1:['SA','单开'],sw2:['SA','双控'],socket:['XS','插座'],lamp:['H','灯'],pilot:['HL','指示灯'],pilotR:['HL','红色指示灯'],pilotY:['HL','黄色指示灯'],pilotG:['HL','绿色指示灯'],buzz:['HA','蜂鸣器'],motor:['M','电动机'],ammeter:['A','电流表'],voltmeter:['V','电压表'],contactor:['KM','接触器'],relay:['KA','继电器'],timer:['KT','时间继电器'],
+  pushbtn:[92,100],limit:[70,122],terminal:[118,50],mcb3:[104,100],motor3:[92,100],pilot:[46,46],pilotR:[46,46],pilotY:[46,46],pilotG:[46,46],pilot24:[46,46]};
+const DESIG={ac220:['AC','单相电源'],dc12:['PS','直流电源'],ac380:['AC','三相电源'],breaker:['QF','空气开关'],rcd:['QF','漏电保护'],mcb3:['QF','3P空开'],fuse:['FU','熔断器'],sw1:['SA','单开'],sw2:['SA','双控'],socket:['XS','插座'],lamp:['H','灯'],pilot:['HL','指示灯'],pilotR:['HL','红色指示灯'],pilotY:['HL','黄色指示灯'],pilotG:['HL','绿色指示灯'],pilot24:['HL','24V指示灯'],buzz:['HA','蜂鸣器'],motor:['M','电动机'],ammeter:['A','电流表'],voltmeter:['V','电压表'],contactor:['KM','接触器'],relay:['KA','继电器'],timer:['KT','时间继电器'],
   thermal:['FR','热继电器'],mcb3:['QF','3P断路器'],motor3:['M','三相电动机'],pushbtn:['SB','按钮'],limit:['SQ','行程开关'],terminal:['XT','端子排']};
 
 function bodySchem(g,c){
@@ -3411,9 +3421,11 @@ function drawTerm(p,d,r,tc){
   const k=termK(d);
   let col = k==='NO'? '#2fcf6e' : (k==='NC'? '#e5484d' : '#9db1c4');
   if(tc&&tc.col) col=tc.col;                       /* 接线后：端子颜色 = 导线颜色 */
-  if(tc&&tc.live){ ctx.save(); ctx.shadowColor=col; ctx.shadowBlur=9; }
+  ctx.save();
+  if(!tc){ col='#66788a'; ctx.globalAlpha=0.42; }  /* 未连接：暗淡；已连接：鲜艳 */
+  if(tc&&tc.live){ ctx.shadowColor=col; ctx.shadowBlur=9; }
   ctx.beginPath(); ctx.arc(p.x,p.y,r+2.6,0,7); ctx.fillStyle=col; ctx.fill();
-  if(tc&&tc.live) ctx.restore();
+  ctx.restore();
   ctx.beginPath(); ctx.arc(p.x,p.y,r*0.58,0,7); ctx.fillStyle='#0a1420'; ctx.fill();
 }
 function termChip(c,t){
@@ -3871,6 +3883,9 @@ function connectTerm(a,b){
   state.dirty=true;
   return true;
 }
+function wireAtTerm(c,t){
+  return state.wires.find(w=>(w.a.c===c&&w.a.t===t)||(w.b.c===c&&w.b.t===t))||null;
+}
 function hitTerminal(wx,wy,extra){
   const ex=extra||0;
   for(let i=state.comps.length-1;i>=0;i--){
@@ -3879,7 +3894,7 @@ function hitTerminal(wx,wy,extra){
     for(let t=0;t<n;t++){
       if(T[c.type].terms[t].hid) continue;
       const p=termPos(c,t);
-      if(Math.hypot(p.x-wx,p.y-wy) < Math.max(9+ex, 11/state.zoom+ex)) return {c:c.id,t};
+      if(Math.hypot(p.x-wx,p.y-wy) < Math.max(7+ex, 8.5/state.zoom+ex)) return {c:c.id,t};
     }
   }
   return null;
@@ -3973,7 +3988,9 @@ function onDown(e){
     if(state.check){ state.pending=null; return; }
     state.selWire=null;
     if(!state.pending){
-      /* 按住端子即可拖出导线 */
+      /* 点已接线端子：先选中该导线；按住拖出才是新线 */
+      const wt=wireAtTerm(term.c,term.t);
+      if(wt){ state.selWire=wt.id; state.selId=null; renderInspector(); }
       state.pending=term;
       state.pendXY={x:wx,y:wy};
       drag={kind:'wire',sx:wx,sy:wy,moved:false};
@@ -4038,7 +4055,8 @@ function onDown(e){
       renderInspector();
     };
     renderInspector();
-    drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,moved:false,tap:act};
+    act();
+    drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,moved:false};
     return;
   }
 
@@ -4188,7 +4206,9 @@ function endPtr(e){
       connectTerm(state.pending, t);
       state.pending=null; state.pendXY=null;
     }else if(t && t.c===state.pending.c && t.t===state.pending.t){
-      /* 原地点击：保留起点，等待第二次点击 */
+      const wt=wireAtTerm(t.c,t.t);
+      if(wt && !d.moved){ state.selWire=wt.id; state.selId=null; state.pending=null; state.pendXY=null; renderInspector(); }
+      /* 原地轻点：已选中该线；按住拖动则仍保留起点，等待第二次点击 */
     }else if(d.moved){
       /* 拖到空白处松开：取消本次接线 */
       state.pending=null; state.pendXY=null;
