@@ -138,7 +138,8 @@ body.touchdrag{cursor:grabbing;user-select:none;-webkit-user-select:none;overscr
   font-size:15px;color:#46535f;font-family:inherit;
 }
 .zoom button:hover{background:#f1f4f7}
-.zoom .pct{font-size:12px;color:#46535f;width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.zoom .pct{font-size:12px;color:#46535f;width:46px;text-align:center;font-variant-numeric:tabular-nums;cursor:pointer;border-radius:6px}
+.zoom .pct:hover{background:#f1f4f7}
 
 .inspect{
   width:232px;flex:0 0 232px;background:#fff;border-left:1px solid var(--line);
@@ -292,6 +293,7 @@ nav button.on{background:var(--accent2);color:#79bbf8}
 .zoom button{color:#b9cde0}
 .zoom button:hover{background:rgba(255,255,255,.08)}
 .zoom .pct{color:#b9cde0}
+.zoom .pct:hover{background:rgba(255,255,255,.08)}
 .inspect{background:var(--panel);border-left:1px solid var(--line)}
 .inspect h4{color:var(--dim)}
 .row{border-bottom:1px dashed #1d3143;color:var(--txt)}
@@ -358,6 +360,10 @@ option{background:#0f1d2a;color:#dbe8f4}
 .schhd button{height:24px;padding:0 7px;border:1px solid #2a465b;background:#16293a;color:#b9cde0;
   font-size:11px;border-radius:6px;cursor:pointer;font-family:inherit;white-space:nowrap}
 .schhd button:hover{background:#1e3548;color:#eaf4fd}
+.schhd button:disabled{opacity:.55;cursor:wait}
+.schauto{display:none;padding:7px 9px;border:1px solid #2a465b;border-radius:7px;background:#132330;color:#a9c2d7;font-size:11.5px;line-height:1.55}
+.schauto.on{display:block}
+.schauto.warn{border-color:rgba(224,162,74,.45);color:#e7bd78}
 #schPct{font-size:11px;color:#9db3c6;min-width:34px;text-align:center}
 .schbd{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
 .schview{position:relative;height:320px;overflow:hidden;background:#0a1620;border-radius:8px;
@@ -454,13 +460,13 @@ option{background:#0f1d2a;color:#dbe8f4}
       <input type="file" id="fileIn" accept=".json,application/json" hidden>
       <button id="btnSnd" class="on" title="电机运行音效">🔊 音效</button>
       <button id="btnChk" title="检测模式：锁定元件与导线，点导线查看导通路径">🔍 检测</button>
-      <button id="btnRun" class="run">▶ 运行</button>
+      <button id="btnRun" class="run stop">⏸ 暂停</button>
     </div>
     <canvas id="cv"></canvas>
     <div class="badge"><span class="d" id="sdot"></span><span id="stxt">未运行</span></div>
     <div class="stat"><b id="nComp">0</b> 元件 · <b id="nWire">0</b> 连线</div>
     <div class="zoom">
-      <button id="zOut">−</button><span class="pct" id="zPct">100%</span><button id="zIn">+</button>
+      <button id="zOut">−</button><span class="pct" id="zPct" title="点击恢复 100%">100%</span><button id="zIn">+</button>
       <button id="zFit" title="自适应">⛶</button>
     </div>
     <div class="schov" id="schOv">
@@ -468,6 +474,7 @@ option{background:#0f1d2a;color:#dbe8f4}
         <b>原理图对照</b><span class="schnote" id="schNote">未导入图片</span><span class="sp"></span>
         <button data-sch="imp">导入图片/PDF</button>
         <button data-sch="gen">生成当前原理图</button>
+        <button data-sch="auto" id="schAutoBtn" title="识别当前图片中的元件、端口和接线，并生成到新的工作页">一键成图</button>
         <button data-sch="out">−</button><span id="schPct">100%</span><button data-sch="in">+</button><button data-sch="fit">适应</button><span id="schPgWrap" style="display:none"><button data-sch="pp">上页</button><span id="schPg" style="font-size:11px;color:#9db3c6;margin:0 2px">1/1</span><button data-sch="pn">下页</button></span>
         <button data-sch="chk">对照检查</button>
         <button data-sch="save">导出图片</button>
@@ -476,6 +483,7 @@ option{background:#0f1d2a;color:#dbe8f4}
       </div>
       <div class="schbd" id="schBd">
         <div class="schview" id="schView"><div class="schstage" id="schStage"><img id="schImg" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><div class="schmarks" id="schMarks"></div></div></div>
+        <div class="schauto" id="schAutoStatus"></div>
         <div class="schlist" id="schList"></div>
       </div>
     </div>
@@ -2050,7 +2058,7 @@ exReg('plext',{
     txtL(g,'DQ8/24VDC 晶体管',-74,-118,6,'#4c5c6a');
     /* 主机地址提示 */
     const host=compById(c._host);
-    const slot=host? (state.comps.filter(x=>x.type==='plext'&&x._host&&x._host===c._host).sort((a,b)=>a.id-b.id).indexOf(c)+2):2;
+    const slot=host? (state.comps.filter(x=>x.type==='plext'&&x._host&&x._host===c._host).sort((a,b)=>a.x-b.x).indexOf(c)+2):2;
     /* 端子标号直接显示 PLC 实际地址：I2.x / Q2.x */
     c._tl=[];
     for(let i=0;i<8;i++){ c._tl[i]='I'+slot+'.'+i; c._tl[9+i]='Q'+slot+'.'+i; }
@@ -2716,6 +2724,7 @@ function closeSheet(i){
   const s=state.sheets[i];
   if(confirm('删除「'+(s.name||('工作页 '+(i+1)))+'」？该页电路会一并移除。')){
     state.sheets.splice(i,1);
+    state.dirty=true;
     if(state.sheet===i) loadSheetIntoState(Math.max(0,i-1));
     else{ if(state.sheet>i) state.sheet--; renderSheetBar(); }
   }
@@ -4007,7 +4016,7 @@ function drawWire(w,pts){
   const r=state.res[w.id], cur=r?Math.abs(r.i):0;
   const sel=state.selWire===w.id;
   const live=(state.mode==='phys') && state.running && cur>0.004;
-  const col=(state.wireCol&&state.wireCol[w.id])||'#e2664a';
+  const col=w.color||(state.wireCol&&state.wireCol[w.id])||'#e2664a';
   const inTrace=state._traceW&&state._traceW.has(w.id);
   const dim=state.check&&!inTrace;
   const trace=()=>{
@@ -4047,7 +4056,7 @@ function drawComp(c,part){
     ctx.strokeRect(-w,-h,w*2,h*2);
     ctx.setLineDash([]);
   }
-  if(!c._tg){ let i=1; state.comps.forEach(x=>{ if(x.type===c.type && x!==c) i++; }); c._tg=i; }
+  c._tg=state.comps.filter(x=>x.type===c.type).indexOf(c)+1;
   if(state.mode==='phys') plate(ctx,c);
   ctx.rotate(c.rot*Math.PI/180);
   if(state.mode==='phys') bodyPhys(ctx,c); else bodySchem(ctx,c);
@@ -4124,7 +4133,7 @@ function draw(){
   /* 端子颜色跟随接进来的导线颜色（带电时更亮） */
   state._tc={};
   state.wires.forEach(w=>{
-    const col=(state.wireCol&&state.wireCol[w.id])||'#e2664a';
+    const col=w.color||(state.wireCol&&state.wireCol[w.id])||'#e2664a';
     const r=state.res[w.id];
     const live=(state.mode==='phys') && state.running && r && Math.abs(r.i)>0.004;
     const put=k=>{ const o=state._tc[k]; if(!o || (!o.live&&live)) state._tc[k]={col:col,live:!!live}; };
@@ -4296,8 +4305,7 @@ function loop(ts){
       state.SaveStamp=0;
       try{ localStorage.setItem('dg-lab-v2',JSON.stringify(projectData())); }catch(_){ }
     }
-    if(state.running) tickTimers();
-    plcTick();
+    if(state.running){ tickTimers(); plcTick(); }
     draw();
   }
   requestAnimationFrame(loop);
@@ -4356,7 +4364,7 @@ function hitWire(wx,wy){
     const ca=compById(w.a.c), cb=compById(w.b.c);
     if(!ca||!cb) continue;
     const pts=routePts(w);
-    for(let k=1;k<pts.length;k++) if(segDist(wx,wy,pts[k-1],pts[k])<13/state.zoom) return w;
+    for(let k=1;k<pts.length;k++) if(segDist(wx,wy,pts[k-1],pts[k])<10/state.zoom) return w;
   }
   return null;
 }
@@ -4447,21 +4455,36 @@ function onDown(e){
       return;
     }
   }
+  if(w0 && !state.check){
+    state.selWire=w0.id; state.selId=null; renderInspector();
+    const pts=routePts(w0);
+    let seg=0, bd=1e9;
+    for(let k=1;k<pts.length;k++){ const d=segDist(wx,wy,pts[k-1],pts[k]); if(d<bd){ bd=d; seg=k-1; } }
+    drag={kind:'wireseg', id:w0.id, seg, sx:wx, sy:wy, moved:false};
+    state.dirty=true;
+    return;
+  }
+  if(w0 && state.check){
+    state.selWire=w0.id; state.selId=null; state.pending=null;
+    renderInspector(); state.dirty=true;
+    return;
+  }
   if(c){
     if(state.check){ state.selId=c.id; state.selWire=null; state.pending=null; renderInspector(); return; }
     state.selId=c.id; state.selWire=null; state.pending=null;
     if(/^(bn|bl)(R|G|Y)$/.test(c.type)){
       const mom=c.type.slice(0,2)==='bn';   /* bn*=顺动(自复位)，bl*=自锁 */
-      snapshot();
-      if(mom){                       /* 顺动：按住=按下，松手=弹起 */
+      if(mom){                       /* 顺动：按住=按下，松手=弹起；拖动中自动弹起 */
         clickSnd('down');
         c.props.pressed=true;
-        drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,moved:false,
+        drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,sx,sy,moved:false,
               release:()=>{ clickSnd('up'); c.props.pressed=false; state.dirty=true; renderInspector(); }};
-      }else{                         /* 自锁：点一下翻转 */
-        clickSnd(c.props.on? 'up':'down');
-        c.props.on=!c.props.on;
-        drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,moved:false};
+      }else{                         /* 自锁：仅轻点翻转，拖动不触发 */
+        const toggle=()=>{
+          snapshot(); clickSnd(c.props.on? 'up':'down'); c.props.on=!c.props.on;
+          state.dirty=true; renderInspector();
+        };
+        drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,sx,sy,moved:false,tap:toggle};
       }
       state.dirty=true; renderInspector();
       return;
@@ -4488,28 +4511,10 @@ function onDown(e){
       renderInspector();
     };
     renderInspector();
-    act();
-    drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,moved:false};
+    drag={kind:'move',id:c.id,dx:wx-c.x,dy:wy-c.y,sx,sy,moved:false,tap:act};
     return;
   }
 
-  if(w0){
-    state.selWire=w0.id; state.selId=null; renderInspector();
-    const pts=routePts(w0), tol=26/state.zoom;
-    const dA=Math.hypot(wx-pts[0].x, wy-pts[0].y);
-    const dB=Math.hypot(wx-pts[pts.length-1].x, wy-pts[pts.length-1].y);
-    if(!state.check && (dA<tol || dB<tol)){
-      drag={kind:'wireend', id:w0.id, side:(dA<dB?'a':'b'), moved:false};
-      state.wireEnd={x:wx,y:wy}; state.wireEndTarget=null;
-    }else{
-      const pts=routePts(w0);
-      let seg=0, bd=1e9;
-      for(let k=1;k<pts.length;k++){ const d=segDist(wx,wy,pts[k-1],pts[k]); if(d<bd){ bd=d; seg=k-1; } }
-      drag={kind:'wireseg', id:w0.id, seg, sx:wx, sy:wy, moved:false};
-    }
-    state.dirty=true;
-    return;
-  }
   blankDown(wx,wy,sx,sy);
 }
 
@@ -4558,8 +4563,8 @@ cv.addEventListener('pointermove',e=>{
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(pinch && ptrs.size>=2){
     const d=pdist(), m=pmid();
-    const f=Math.max(0.5,Math.min(2, d/Math.max(pinch.d0,10)));
-    state.zoom=Math.max(0.3,Math.min(2.6, pinch.zoom0*f));
+    const f=Math.max(0.2,Math.min(5, d/Math.max(pinch.d0,10)));
+    state.zoom=Math.max(0.08,Math.min(3, pinch.zoom0*f));
     state.manualView=true;
     state.pan.x=m.x-pinch.wx*state.zoom;
     state.pan.y=m.y-pinch.wy*state.zoom;
@@ -4620,6 +4625,13 @@ cv.addEventListener('pointermove',e=>{
   const {x:wx,y:wy}=toWorld(sx,sy);
   const c=compById(drag.id);
   if(!c) return;
+  if(drag.kind==='move' && !drag.moved && drag.sx!==undefined){
+    if(Math.hypot(sx-drag.sx,sy-drag.sy)>6){
+      if(drag.release){ drag.release(); drag.release=null; }
+      snapshot();
+      drag.moved=true;
+    }
+  }
   if(!drag.moved){
     /* 手指/鼠标轻微抖动不算拖动，保证点击能正常触发开关动作 */
     const jit=Math.hypot(wx-(c.x+drag.dx), wy-(c.y+drag.dy))*state.zoom;
@@ -4687,6 +4699,8 @@ cv.addEventListener('dblclick',e=>{
   if(c&&c.type==='text'){
     const t=prompt('修改标注文字：',c.props.text);
     if(t!==null){ snapshot(); c.props.text=t; state.dirty=true; }
+  }else if(!c){
+    fitView();
   }
 });
 cv.addEventListener('contextmenu',e=>{
@@ -4694,6 +4708,7 @@ cv.addEventListener('contextmenu',e=>{
   const {sx,sy}=cpos(e); const {x:wx,y:wy}=toWorld(sx,sy);
   const w=hitWire(wx,wy);
   if(w){
+    if(state.check){ state.selWire=w.id; state.selId=null; state.dirty=true; renderInspector(); return; }
     snapshot();
     state.wires=state.wires.filter(x=>x.id!==w.id);
     if(state.selWire===w.id) state.selWire=null;
@@ -4708,13 +4723,13 @@ cv.addEventListener('wheel',e=>{
   e.preventDefault();
   const r=cv.getBoundingClientRect();
   const sx=e.clientX-r.left, sy=e.clientY-r.top;
-  zoomAt(sx,sy, e.deltaY>0? 0.9:1.1);
+  zoomAt(sx,sy, e.deltaY>0? 0.92:1.08);
 },{passive:false});
 
 function zoomAt(sx,sy,f){
   state.manualView=true;
   const before=toWorld(sx,sy);
-  state.zoom=Math.max(0.3,Math.min(2.6,state.zoom*f));
+  state.zoom=Math.max(0.08,Math.min(3,state.zoom*f));
   state.pan.x=sx-before.x*state.zoom;
   state.pan.y=sy-before.y*state.zoom;
 }
@@ -4729,7 +4744,7 @@ function fitView(){
   });
   const pad=(window.innerWidth<=900)?24:70;
   const z=Math.min((VW-pad*2)/(x1-x0||1),(VH-pad*2)/(y1-y0||1),1.5);
-  state.zoom=Math.max(0.3,z);
+  state.zoom=Math.max(0.08,z);
   state.pan.x=VW/2-((x0+x1)/2)*state.zoom;
   state.pan.y=VH/2-((y0+y1)/2)*state.zoom;
 }
@@ -4737,7 +4752,7 @@ function fitView(){
 window.addEventListener('keydown',e=>{
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
   if(e.key==='Escape'){ state.placing=null; state.pending=null; renderPalette(); }
-  if(e.key==='Delete'||e.key==='Backspace'){
+  if((e.key==='Delete'||e.key==='Backspace')&&!state.check){
     if(state.selId){
       snapshot();
       const id=state.selId;
@@ -4750,7 +4765,7 @@ window.addEventListener('keydown',e=>{
       state.selWire=null; state.dirty=true; renderInspector();
     }
   }
-  if(e.key==='r'||e.key==='R'){
+  if((e.key==='r'||e.key==='R')&&!state.check){
     const c=compById(state.selId);
     if(c){ snapshot(); c.rot=(c.rot+90)%360; state.dirty=true; }
   }
@@ -4764,6 +4779,7 @@ function undo(){
   const raw=hist.pop();
   const d=JSON.parse(raw);
   state.comps=d.comps; state.wires=d.wires; state.selId=null; state.selWire=null;
+  state.pending=null; state.pendXY=null;
   state.dirty=true; renderInspector();
 }
 function redo(){
@@ -4772,6 +4788,7 @@ function redo(){
   const raw=future.pop();
   const d=JSON.parse(raw);
   state.comps=d.comps; state.wires=d.wires; state.selId=null; state.selWire=null;
+  state.pending=null; state.pendXY=null;
   state.dirty=true; renderInspector();
 }
 
@@ -5009,6 +5026,10 @@ function setInsClosed(v){
   state.insClosed=!!v;
   if(!state.insClosed && isNarrow()) state.noAutoIns=false;
   applyInsClosed();
+  if(isNarrow()){
+    const ins=document.querySelector('.inspect');
+    if(ins) ins.classList.toggle('open',!state.insClosed);
+  }
   try{ localStorage.setItem('dsim_insclosed', state.insClosed?'1':'0'); }catch(_){ }
   requestAnimationFrame(()=>{ resize(); state.dirty=true; });
 }
@@ -5097,7 +5118,7 @@ function renderInspector(){
   }
   if(c.type==='plext'){
     const host=compById(c._host);
-    const slot=host? (state.comps.filter(x=>x.type==='plext'&&x._host&&x._host===c._host).sort((a,b)=>a.id-b.id).indexOf(c)+2):2;
+    const slot=host? (state.comps.filter(x=>x.type==='plext'&&x._host&&x._host===c._host).sort((a,b)=>a.x-b.x).indexOf(c)+2):2;
     const bits=(arr,n)=>{ let o=''; for(let i=0;i<n;i++) o+=(arr&&arr[i]?'●':'○'); return o||'—'; };
     h+='<div class="row"><span class="k">背板连接</span><span class="v" style="color:'+(host?'#2fbb76':'#e5484d')+'">'+(host?('已连接 · '+slot+' 号槽'):'未插入 · 拖到 S7-1200 右侧自动插上')+'</span></div>'+
        '<div class="row"><span class="k">输入地址</span><span class="v">I'+slot+'.0 ~ I'+slot+'.7</span></div>'+
@@ -5362,12 +5383,12 @@ function renderQuiz(){
   updateScore();
 }
 function updateScore(){
-  const done=document.querySelectorAll('.qcard[data-done]').length;
-  const rightNum=document.querySelectorAll('.qcard[data-done]').length - JSON.parse(localStorage.getItem('dg-quiz-wrong2')||'[]').length;
-  document.getElementById('qscore').innerHTML='已作答 <b style="color:#1d7fe0">'+done+'</b> / '+QUIZ.length+' 题　'+
-    '答对 <b style="color:#1e9e5a">'+Math.max(0,rightNum)+'</b>　错题 <b style="color:#d9822b">'+
-    JSON.parse(localStorage.getItem('dg-quiz-wrong2')||'[]').length+'</b>'+
-    (done?'　<a href="javascript:void 0" id="rq" style="color:#8795a4">重置</a>':'');
+  const answered=Array.from(document.querySelectorAll('.qcard[data-done]'));
+  const wrongNum=answered.filter(card=>card.querySelector('.opt.wrong')).length;
+  const rightNum=answered.length-wrongNum;
+  document.getElementById('qscore').innerHTML='已作答 <b style="color:#1d7fe0">'+answered.length+'</b> / '+QUIZ.length+' 题　'+
+    '答对 <b style="color:#1e9e5a">'+rightNum+'</b>　错题 <b style="color:#d9822b">'+wrongNum+'</b>'+
+    (answered.length?'　<a href="javascript:void 0" id="rq" style="color:#8795a4">重置</a>':'');
   const r=document.getElementById('rq');
   if(r) r.onclick=()=>{ localStorage.removeItem('dg-quiz-wrong2'); renderQuiz(); };
 }
@@ -5415,8 +5436,19 @@ document.getElementById('btnChk').onclick=e=>{
 };
 document.getElementById('btnRun').onclick=e=>{
   state.running=!state.running;
-  e.target.textContent=state.running?'▶ 运行':'▶ 继续';
-  e.target.classList.toggle('stop',!state.running);
+  const now=performance.now();
+  if(state.running){
+    if(state.pauseAt){
+      const held=now-state.pauseAt;
+      state.comps.forEach(c=>{
+        if(c.type==='timer'&&c._t0) c._t0+=held;
+        if((c.type==='plc'||c.type==='plc1200')&&c._plsT) c._plsT+=held;
+      });
+    }
+    state.pauseAt=0;
+  }else state.pauseAt=now;
+  e.target.textContent=state.running?'⏸ 暂停':'▶ 继续';
+  e.target.classList.toggle('stop',state.running);
   state.dirty=true;
 };
 document.getElementById('btnSchem').onclick=e=>{
@@ -5448,7 +5480,7 @@ function serializeComps(list){
   return (list||[]).map(c=>({id:c.id,type:c.type,x:c.x,y:c.y,rot:c.rot||0,props:c.props,tag:c.tag||'',sm:c._sm||null}));
 }
 function serializeWires(list){
-  return (list||[]).map(w=>({id:w.id,a:{c:w.a.c,t:w.a.t},b:{c:w.b.c,t:w.b.t},pts:w.pts||null,customPath:w.customPath||null}));
+  return (list||[]).map(w=>({id:w.id,a:{c:w.a.c,t:w.a.t},b:{c:w.b.c,t:w.b.t},pts:w.pts||null,customPath:w.customPath||null,color:w.color||''}));
 }
 function projectData(){
   syncActiveSheet();
@@ -5462,6 +5494,12 @@ function applyProject(d,silent){
   /* 旧版 S7-1200 端子数组顺序把电源端子排在 Q1.2~Q1.5 之后，载入旧工程时修正端子号 */
   const oldTerm={27:30,28:31,29:32,30:33,31:27,32:28,33:29};
   const migrate=!d.v||d.v<3;
+  const reserveIds=list=>(list||[]).forEach(o=>{
+    const m=/^[cw](\d+)$/.exec((o&&o.id)||'');
+    if(m) uid=Math.max(uid,+m[1]+1);
+  });
+  reserveIds(d.comps); reserveIds(d.wires);
+  if(Array.isArray(d.sheets)) d.sheets.forEach(sh=>{ reserveIds(sh.comps); reserveIds(sh.wires); });
   const normComps=list=>(list||[]).filter(c=>c&&T[c.type]).map(c=>({
     id:c.id||('c'+(uid++)), type:c.type, x:+c.x||0, y:+c.y||0, rot:+c.rot||0,
     props:Object.assign({}, JSON.parse(JSON.stringify(T[c.type].props)), c.props||{}), tag:(c.tag||''),
@@ -5471,7 +5509,7 @@ function applyProject(d,silent){
     const ids={}, typeById={}; comps.forEach(c=>{ ids[c.id]=1; typeById[c.id]=c.type; });
     const fixTerm=(cid,t)=>{ const x=+t; return (migrate&&typeById[cid]==='plc1200'&&oldTerm[x]!=null)?oldTerm[x]:x; };
     return (list||[]).filter(w=>w&&w.a&&w.b&&ids[w.a.c]&&ids[w.b.c])
-      .map(w=>({id:w.id||('w'+(uid++)),a:{c:w.a.c,t:fixTerm(w.a.c,w.a.t)},b:{c:w.b.c,t:fixTerm(w.b.c,w.b.t)},pts:(Array.isArray(w.pts)&&w.pts.length)?w.pts:null,customPath:(Array.isArray(w.customPath)&&w.customPath.length)?w.customPath:null}));
+      .map(w=>({id:w.id||('w'+(uid++)),a:{c:w.a.c,t:fixTerm(w.a.c,w.a.t)},b:{c:w.b.c,t:fixTerm(w.b.c,w.b.t)},pts:(Array.isArray(w.pts)&&w.pts.length)?w.pts:null,customPath:(Array.isArray(w.customPath)&&w.customPath.length)?w.customPath:null,color:typeof w.color==='string'?w.color:''}));
   };
   state.comps=normComps(d.comps); state.wires=normWires(d.wires,state.comps);
   if(Array.isArray(d.sheets)&&d.sheets.length){
@@ -5538,15 +5576,19 @@ cv.addEventListener('drop',e=>{ e.preventDefault(); const f=e.dataTransfer&&e.da
 document.getElementById('zIn').onclick=()=>zoomAt(VW/2,VH/2,1.15);
 document.getElementById('zOut').onclick=()=>zoomAt(VW/2,VH/2,0.87);
 document.getElementById('zFit').onclick=()=>{ fitView(); };
+document.getElementById('zPct').onclick=()=>{
+  state.zoom=1; state.manualView=false;
+  state.pan={x:VW/2,y:VH/2}; state.dirty=true;
+};
 
 
 /* ================= 原理图对照 / 导出 ================= */
-const SCH={on:false,min:false,img:null,name:'',s:1,tx:8,ty:8,bind:null};
+const SCH={on:false,min:false,img:null,name:'',s:1,tx:8,ty:8,bind:null,autoSource:null};
 function desigOf(c){
   if(c.tag) return c.tag;                    /* 用户自定义位号优先 */
   const dd=DESIG[c.type]?DESIG[c.type][0]:(EXDES[c.type]?EXDES[c.type][0]:'');
   if(!dd) return (T[c.type]&&T[c.type].name)||'元件';
-  if(!c._tg){ let i=1; state.comps.forEach(x=>{ if(x.type===c.type&&x!==c) i++; }); c._tg=i; }
+  c._tg=state.comps.filter(x=>x.type===c.type).indexOf(c)+1;
   return dd+(c._tg||1);
 }
 /* 电气检查：接错/漏接/线圈不吸合/回路不通等，逐条给出元件与说明 */
@@ -5655,7 +5697,7 @@ function schPdfPage(n){
     const g2=cv2.getContext('2d');
     g2.fillStyle='#fff'; g2.fillRect(0,0,cv2.width,cv2.height);
     return pg.render({canvasContext:g2,viewport:vp}).promise.then(()=>{
-      SCH.img=cv2.toDataURL('image/png');
+      SCH.img=cv2.toDataURL('image/png'); SCH.autoSource=null;
       SCH.name=P.name+' 第'+n+'/'+P.pages+'页';
       SCH.s=1; SCH.tx=8; SCH.ty=8;
       schRender(); setTimeout(schFit,60);
@@ -5709,7 +5751,7 @@ function schRenderMarks(){
   });
   box.innerHTML=items.map(m=>{
     const col=m.lv==='err'?'#e5484d':'#e0a24a';
-    const sz=Math.round(58*Math.min(1.8,Math.max(.6,SCH.sc)));
+    const sz=Math.round(58*Math.min(1.8,Math.max(.6,SCH.s)));
     return '<div class="schmk" style="width:'+sz+'px;height:'+sz+'px;left:'+(m.x*100).toFixed(2)+'%;top:'+(m.y*100).toFixed(2)+'%;border-color:'+col+'">'+
            '<span style="color:'+col+'">'+m.txt+'</span></div>';
   }).join('');
@@ -5777,6 +5819,427 @@ function schExport(){
   a.href=url; document.body.appendChild(a); a.click(); a.remove();
   toast('原理图已导出 PNG（含各元件字母标号）');
 }
+/* ---------- 原理图一键成图：本地图像识别、端口组网与自动布线 ---------- */
+let schAutoBusy=false;
+const SCH_AUTO_TYPES=['ac220','dc12','breaker','rcd','fuse','sw1','sw2','socket','lamp','buzz','motor','ammeter','voltmeter','ac380','mcb3','motor3','pilot','contactor','relay','thermal','timer','pushbtn','limit','terminal'];
+const SCH_AUTO_COLORS=['#e2664a','#3b82f6','#2ecc71','#f0c531','#a78bfa','#22d3ee','#f472b6','#9ad64a'];
+function schAutoSay(s,warn){
+  const el=schEl('schAutoStatus'); if(!el) return;
+  el.textContent=s; el.classList.add('on'); el.classList.toggle('warn',!!warn);
+}
+function schAutoYield(){ return new Promise(r=>setTimeout(r,0)); }
+function schAutoImage(url){
+  return new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>rej(new Error('image')); im.src=url; });
+}
+function schAutoChamfer(ink,w,h,byte){
+  const d=byte?new Uint8Array(w*h):new Float32Array(w*h), INF=byte?250:1e6;
+  for(let i=0;i<d.length;i++) d[i]=ink[i]?0:INF;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=y*w+x; let v=d[i];
+    if(x){ v=Math.min(v,d[i-1]+1); if(y) v=Math.min(v,d[i-w-1]+1.45); }
+    if(y){ v=Math.min(v,d[i-w]+1); if(x+1<w) v=Math.min(v,d[i-w+1]+1.45); }
+    d[i]=v;
+  }
+  for(let y=h-1;y>=0;y--) for(let x=w-1;x>=0;x--){
+    const i=y*w+x; let v=d[i];
+    if(x+1<w){ v=Math.min(v,d[i+1]+1); if(y+1<h) v=Math.min(v,d[i+w+1]+1.45); }
+    if(y+1<h){ v=Math.min(v,d[i+w]+1); if(x) v=Math.min(v,d[i+w-1]+1.45); }
+    d[i]=v;
+  }
+  return d;
+}
+function schAutoEdges(lum,w,h){
+  const e=new Uint8Array(w*h);
+  for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){
+    const i=y*w+x;
+    const gx=lum[i+1]-lum[i-1], gy=lum[i+w]-lum[i-w];
+    if(Math.abs(gx)+Math.abs(gy)>58) e[i]=1;
+  }
+  return e;
+}
+function schAutoRaster(im){
+  const k=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight));
+  const w=Math.max(2,Math.round(im.naturalWidth*k)), h=Math.max(2,Math.round(im.naturalHeight*k));
+  const cv2=document.createElement('canvas'); cv2.width=w; cv2.height=h;
+  const g=cv2.getContext('2d',{willReadFrequently:true}); g.fillStyle='#fff'; g.fillRect(0,0,w,h); g.drawImage(im,0,0,w,h);
+  const rgba=g.getImageData(0,0,w,h).data, lum=new Float32Array(w*h), corners=[];
+  for(let i=0;i<w*h;i++){ const j=i*4; lum[i]=rgba[j]*.299+rgba[j+1]*.587+rgba[j+2]*.114; }
+  const sample=(x0,y0)=>{ for(let y=y0;y<Math.min(h,y0+8);y++) for(let x=x0;x<Math.min(w,x0+8);x++) corners.push(lum[y*w+x]); };
+  sample(0,0); sample(Math.max(0,w-8),0); sample(0,Math.max(0,h-8)); sample(Math.max(0,w-8),Math.max(0,h-8));
+  corners.sort((a,b)=>a-b); const bg=corners[Math.floor(corners.length/2)]||255, light=bg>125;
+  const ink=new Uint8Array(w*h), cut=light?45:24;
+  for(let i=0;i<ink.length;i++) ink[i]=(light?(lum[i]<bg-cut):(lum[i]>bg+cut))?1:0;
+  const edge=schAutoEdges(lum,w,h), integral=new Uint32Array((w+1)*(h+1));
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) integral[(y+1)*(w+1)+x+1]=edge[y*w+x]+integral[y*(w+1)+x+1]+integral[(y+1)*(w+1)+x]-integral[y*(w+1)+x];
+  return {w,h,ink,edge,lum,dt:schAutoChamfer(edge,w,h),integral};
+}
+function schAutoLongLines(r){
+  const {w,h,ink}=r, clean=new Uint8Array(ink), wire=new Uint8Array(w*h);
+  const thin=(x,y,horiz)=>{
+    let n=1;
+    if(horiz){ for(let yy=y-1;yy>=0&&ink[yy*w+x];yy--)n++; for(let yy=y+1;yy<h&&ink[yy*w+x];yy++)n++; }
+    else { for(let xx=x-1;xx>=0&&ink[y*w+xx];xx--)n++; for(let xx=x+1;xx<w&&ink[y*w+xx];xx++)n++; }
+    return n<=16;
+  };
+  const erase=(a,b,fixed,horiz)=>{
+    const len=b-a+1; if(len<34||!thin(Math.floor((a+b)/2),fixed,horiz)) return;
+    const m=Math.min(7,Math.floor(len*.2));
+    for(let q=a+m;q<=b-m;q++){ const i=horiz?fixed*w+q:q*w+fixed; clean[i]=0; wire[i]=1; }
+  };
+  for(let y=0;y<h;y++){ let x=0; while(x<w){ while(x<w&&!ink[y*w+x])x++; const a=x; while(x<w&&ink[y*w+x])x++; if(x>a)erase(a,x-1,y,true); } }
+  for(let x=0;x<w;x++){ let y=0; while(y<h){ while(y<h&&!ink[y*w+x])y++; const a=y; while(y<h&&ink[y*w+x])y++; if(y>a)erase(a,y-1,x,false); } }
+  r.clean=clean; r.wire=wire;
+}
+function schAutoSeeds(r){
+  const {w,h,clean}=r, m=new Uint8Array(clean), stack=new Int32Array(w*h), items=[];
+  for(let start=0;start<m.length;start++){
+    if(!m[start]) continue;
+    let top=0,n=0,x0=w,y0=h,x1=0,y1=0; stack[top++]=start; m[start]=0;
+    while(top){
+      const i=stack[--top], x=i%w, y=Math.floor(i/w); n++;
+      x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y);
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+        if(!dx&&!dy)continue; const xx=x+dx,yy=y+dy; if(xx<0||yy<0||xx>=w||yy>=h)continue;
+        const j=yy*w+xx; if(m[j]){m[j]=0;stack[top++]=j;}
+      }
+    }
+    if(n>=4)items.push({x0,y0,x1,y1,area:n});
+  }
+  const p=items.map((_,i)=>i), find=i=>{while(p[i]!==i){p[i]=p[p[i]];i=p[i];}return i;};
+  for(let i=0;i<items.length;i++) for(let j=i+1;j<items.length;j++){
+    const a=items[i],b=items[j];
+    if(a.x0-10<=b.x1&&a.x1+10>=b.x0&&a.y0-10<=b.y1&&a.y1+10>=b.y0){const u=find(i),v=find(j);if(u!==v)p[v]=u;}
+  }
+  const groups=new Map();
+  items.forEach((a,i)=>{const k=find(i);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(a);});
+  const seeds=[], seen=new Set(), add=a=>{
+    const ww=a.x1-a.x0+1,hh=a.y1-a.y0+1;if(ww<5||hh<5||ww>w*.96||hh>h*.96)return;
+    const cx=(a.x0+a.x1)/2,cy=(a.y0+a.y1)/2,key=Math.round(cx/5)+','+Math.round(cy/5)+','+Math.round(ww/8)+','+Math.round(hh/8);
+    if(seen.has(key))return;seen.add(key);seeds.push({x:cx,y:cy,w:ww,h:hh,area:a.area||1});
+  };
+  groups.forEach(list=>{const a={x0:w,y0:h,x1:0,y1:0,area:0};list.forEach(b=>{a.x0=Math.min(a.x0,b.x0);a.y0=Math.min(a.y0,b.y0);a.x1=Math.max(a.x1,b.x1);a.y1=Math.max(a.y1,b.y1);a.area+=b.area;});add(a);});
+  items.filter(a=>a.area>=12).forEach(add);
+  return seeds.sort((a,b)=>b.area-a.area).slice(0,140);
+}
+const schAutoBoundsCache=new Map();
+function schAutoBounds(type){
+  if(schAutoBoundsCache.has(type))return schAutoBoundsCache.get(type);
+  const t=T[type],sz=SSZ[type]||EXSZ[type]||[44,44],hw=sz[0]/2,hh=sz[1]/2;
+  let x0=-hw,x1=hw,y0=-hh,y1=hh;
+  t.terms.forEach(d=>{if(d.hid)return;x0=Math.min(x0,d.x);x1=Math.max(x1,d.x);y0=Math.min(y0,d.y);y1=Math.max(y1,d.y);});
+  const b={x0:x0-3,x1:x1+3,y0:y0-3,y1:y1+3,bw:sz[0],bh:sz[1],fw:x1-x0+6,fh:y1-y0+6};
+  schAutoBoundsCache.set(type,b);return b;
+}
+function schAutoTemplate(type,rot,scale,withDt){
+  const b=schAutoBounds(type), pad=5,w=Math.max(8,Math.ceil(b.fw*scale+pad*2)),h=Math.max(8,Math.ceil(b.fh*scale+pad*2));
+  const cv2=document.createElement('canvas');cv2.width=w;cv2.height=h;
+  const g=cv2.getContext('2d',{willReadFrequently:true});g.fillStyle='#fff';g.fillRect(0,0,w,h);
+  g.save();g.scale(scale,scale);g.translate(-b.x0+pad/scale,-b.y0+pad/scale);g.rotate(rot*Math.PI/180);
+  bodySchem(g,{type,rot:0,props:JSON.parse(JSON.stringify(T[type].props))});g.restore();
+  const data=g.getImageData(0,0,w,h).data,lum=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++){const j=i*4;lum[i]=data[j]*.299+data[j+1]*.587+data[j+2]*.114;}
+  const edge=schAutoEdges(lum,w,h),raw=[];
+  for(let i=0;i<edge.length;i++)if(edge[i])raw.push(i);
+  const step=Math.max(1,Math.ceil(raw.length/90)),pts=[],bodyRaw=[];
+  const bw=(rot%180?b.bh:b.bw)*scale/2+2,bh=(rot%180?b.bw:b.bh)*scale/2+2,ox=-b.x0*scale+pad,oy=-b.y0*scale+pad;
+  raw.forEach(i=>{const x=i%w-ox,y=Math.floor(i/w)-oy;if(Math.abs(x)<=bw&&Math.abs(y)<=bh)bodyRaw.push(i);});
+  for(let i=0;i<raw.length;i+=step)pts.push(raw[i]);
+  const bodyStep=Math.max(1,Math.ceil(bodyRaw.length/45)),bodyPts=[];
+  for(let i=0;i<bodyRaw.length;i+=bodyStep)bodyPts.push(bodyRaw[i]);
+  return {w,h,pts,bodyPts,count:raw.length,dt:withDt?schAutoChamfer(edge,w,h,true):null,ox,oy};
+}
+function schAutoRectSum(r,x0,y0,x1,y1){
+  x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(r.w,x1);y1=Math.min(r.h,y1);
+  if(x1<=x0||y1<=y0)return 0;const s=r.integral,W=r.w+1;
+  return s[y1*W+x1]-s[y0*W+x1]-s[y1*W+x0]+s[y0*W+x0];
+}
+function schAutoPortSupport(r,type,rot,scale,cx,cy){
+  const terms=T[type].terms.filter(d=>!d.hid);if(!terms.length)return 0;let good=0;const a=rot*Math.PI/180,rad=Math.max(3,Math.round(scale*2.4));
+  terms.forEach(d=>{
+    const x=cx+(d.x*Math.cos(a)-d.y*Math.sin(a))*scale,y=cy+(d.x*Math.sin(a)+d.y*Math.cos(a))*scale;let n=0;
+    for(let yy=Math.max(0,Math.floor(y-rad));yy<=Math.min(r.h-1,Math.ceil(y+rad));yy++)for(let xx=Math.max(0,Math.floor(x-rad));xx<=Math.min(r.w-1,Math.ceil(x+rad));xx++)if(Math.hypot(xx-x,yy-y)<=rad&&r.ink[yy*r.w+xx])n++;
+    if(n>=2)good++;
+  });
+  return good/terms.length;
+}
+async function schAutoRecognize(r,seeds){
+  const cache=new Map(),candidates=[];
+  for(let si=0;si<seeds.length;si++){
+    const seed=seeds[si],local=[];let best=null;
+    for(const type of SCH_AUTO_TYPES){
+      const b=schAutoBounds(type);
+      for(const rot of [0,90,180,270]){
+        const swap=rot%180!==0,bw=swap?b.bh:b.bw,bh=swap?b.bw:b.bh,fw=swap?b.fh:b.fw,fh=swap?b.fw:b.fh;
+        const guesses=[(seed.w/fw+seed.h/fh)/2,(seed.w/bw+seed.h/bh)/2],scales=[];
+        [.5,.75,1,1.25,1.5,1.6,2,2.5,3,4].forEach(s=>{
+          const near=guesses.some(v=>v>0&&Math.abs(Math.log(s/v))<.48);
+          if(near)scales.push(s);
+        });
+        if(!scales.length){const v=guesses[0]||1;scales.push([.5,.75,1,1.25,1.5,1.6,2,2.5,3,4].reduce((a,b)=>Math.abs(Math.log(b/v))<Math.abs(Math.log(a/v))?b:a,1));}
+        for(const scale of scales){
+          if(fw*scale>r.w*.92||fh*scale>r.h*.92)continue;
+          const key=type+','+rot+','+scale.toFixed(1);let tpl=cache.get(key);
+          if(!tpl){tpl=schAutoTemplate(type,rot,scale);cache.set(key,tpl);}
+          if(tpl.w>r.w*.92||tpl.h>r.h*.92||tpl.pts.length<4)continue;
+          const jump=Math.max(3,Math.min(10,scale*4));
+          for(let oy=-1;oy<=1;oy++)for(let ox=-1;ox<=1;ox++){
+            const left=Math.round(seed.x+ox*jump-tpl.ox),top=Math.round(seed.y+oy*jump-tpl.oy);
+            if(left<0||top<0||left+tpl.w>=r.w||top+tpl.h>=r.h)continue;
+            let hit=0,bodyHit=0,ds=0;const tol=Math.max(1.7,scale*1.8);
+            for(const q of tpl.pts){const x=left+q%tpl.w,y=top+Math.floor(q/tpl.w),d=r.dt[y*r.w+x];ds+=Math.min(12,d);if(d<=tol)hit++;}
+            for(const q of tpl.bodyPts){const x=left+q%tpl.w,y=top+Math.floor(q/tpl.w);if(r.dt[y*r.w+x]<=tol)bodyHit++;}
+            const recall=hit/tpl.pts.length,bodyRecall=bodyHit/Math.max(1,tpl.bodyPts.length);if(recall<.45||bodyRecall<.45)continue;
+            const n=schAutoRectSum(r,left,top,left+tpl.w,top+tpl.h),balance=Math.min(1,n/Math.max(1,tpl.count*.8));
+            const score=recall*.88+balance*.12-Math.max(0,ds/tpl.pts.length-tol)*.012;
+            if(score>.42){
+              local.push({type,rot,scale,key,score,recall,bodyRecall,x:left+tpl.ox,y:top+tpl.oy,left,top,w:tpl.w,h:tpl.h,index:0});
+              local.sort((a,b)=>b.score-a.score);if(local.length>6)local.pop();
+            }
+          }
+        }
+      }
+    }
+    local.forEach(cand=>{
+      const base=cache.get(cand.key),n=schAutoRectSum(r,cand.left,cand.top,cand.left+cand.w,cand.top+cand.h);
+      if(!base||n<base.count*.16)return;
+      const tpl=schAutoTemplate(cand.type,cand.rot,cand.scale,true),tol=Math.max(1.7,cand.scale*1.8);let total=0,hit=0;
+      for(let y=0;y<tpl.h;y++)for(let x=0;x<tpl.w;x++){
+        if(!r.edge[(cand.top+y)*r.w+cand.left+x])continue;total++;if(tpl.dt[y*tpl.w+x]<=tol)hit++;
+      }
+      const precision=total?hit/total:0,f1=2*cand.recall*precision/Math.max(.001,cand.recall+precision),portSupport=schAutoPortSupport(r,cand.type,cand.rot,cand.scale,cand.x,cand.y);
+      cand.precision=precision;cand.portSupport=portSupport;cand.score=f1*.84+Math.min(1,n/Math.max(1,tpl.count))*.04+portSupport*.12;
+      if(cand.recall>=.6&&cand.bodyRecall>=.58&&precision>=.28&&f1>=.55&&portSupport>=.5&&(!best||cand.score>best.score))best=cand;
+    });
+    if(best)candidates.push(best);
+    if(si%8===0){schAutoSay('正在识别元件与端口… '+Math.round((si+1)/seeds.length*100)+'%');}
+    if(si%8===7)await schAutoYield();
+  }
+  candidates.sort((a,b)=>b.score-a.score);
+  const kept=[],iou=(a,b)=>{
+    const x0=Math.max(a.left,b.left),y0=Math.max(a.top,b.top),x1=Math.min(a.left+a.w,b.left+b.w),y1=Math.min(a.top+a.h,b.top+b.h);
+    const inter=Math.max(0,x1-x0)*Math.max(0,y1-y0);return inter/Math.max(1,a.w*a.h+b.w*b.h-inter);
+  };
+  candidates.forEach(a=>{
+    if(kept.some(b=>iou(a,b)>.16||Math.hypot(a.x-b.x,a.y-b.y)<Math.max(15,Math.min(a.w,a.h,b.w,b.h)*.3)))return;
+    a.index=kept.length;kept.push(a);
+  });
+  return kept.slice(0,30);
+}
+function schAutoSegments(mask,w,h){
+  const out=[];
+  const scan=horiz=>{
+    const outer=horiz?h:w,inner=horiz?w:h;let prev=[];
+    const finish=s=>{const len=s.b-s.a+1,thick=s.end-s.start+1;if(len>=8&&thick<=18)out.push(horiz?{axis:'h',x1:s.a,x2:s.b,y:(s.start+s.end)/2}:{axis:'v',y1:s.a,y2:s.b,x:(s.start+s.end)/2});};
+    for(let o=0;o<outer;o++){
+      const runs=[];let q=0;
+      while(q<inner){while(q<inner&&!(horiz?mask[o*w+q]:mask[q*w+o]))q++;const a=q;while(q<inner&&(horiz?mask[o*w+q]:mask[q*w+o]))q++;if(q>a&&q-a>=5)runs.push({a,b:q-1});}
+      const cur=[],used=new Set();
+      runs.forEach(v=>{
+        let bi=-1,bo=0;
+        prev.forEach((p,i)=>{if(used.has(i))return;const ov=Math.min(p.b,v.b)-Math.max(p.a,v.a)+1;if(ov>bo&&ov>=Math.min(p.b-p.a+1,v.b-v.a+1)*.45){bo=ov;bi=i;}});
+        if(bi>=0){used.add(bi);const p=prev[bi];p.a=Math.min(p.a,v.a);p.b=Math.max(p.b,v.b);p.end=o;cur.push(p);}
+        else cur.push({a:v.a,b:v.b,start:o,end:o});
+      });
+      prev.forEach((p,i)=>{if(!used.has(i))finish(p);});prev=cur;
+    }
+    prev.forEach(finish);
+  };
+  scan(true);scan(false);
+  out.forEach(s=>{s.nodes=[];});return out;
+}
+function schAutoDot(ink,w,h,x,y){
+  x=Math.round(x);y=Math.round(y);let diag=0,n=0;
+  [[3,3],[3,-3],[-3,3],[-3,-3]].forEach(d=>{const xx=x+d[0],yy=y+d[1];if(xx>=0&&yy>=0&&xx<w&&yy<h&&ink[yy*w+xx])diag++;});
+  for(let yy=Math.max(0,y-4);yy<=Math.min(h-1,y+4);yy++)for(let xx=Math.max(0,x-4);xx<=Math.min(w-1,x+4);xx++)if((xx-x)*(xx-x)+(yy-y)*(yy-y)<=16&&ink[yy*w+xx])n++;
+  return diag>=3&&n>=30;
+}
+function schAutoNetworks(r,detections){
+  const {w,h,ink}=r,mask=new Uint8Array(ink),ports=[];
+  detections.forEach(d=>{
+    const x0=Math.max(0,Math.floor(d.left-2)),y0=Math.max(0,Math.floor(d.top-2)),x1=Math.min(w-1,Math.ceil(d.left+d.w+2)),y1=Math.min(h-1,Math.ceil(d.top+d.h+2));
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)mask[y*w+x]=0;
+    T[d.type].terms.forEach((tm,t)=>{
+      if(tm.hid)return;const a=d.rot*Math.PI/180,x=d.x+(tm.x*Math.cos(a)-tm.y*Math.sin(a))*d.scale,y=d.y+(tm.x*Math.sin(a)+tm.y*Math.cos(a))*d.scale;
+      ports.push({det:d,t,x,y,node:-1});
+      for(let yy=Math.max(0,Math.floor(y-3));yy<=Math.min(h-1,Math.ceil(y+3));yy++)for(let xx=Math.max(0,Math.floor(x-3));xx<=Math.min(w-1,Math.ceil(x+3));xx++)if(Math.hypot(xx-x,yy-y)<=3.5)mask[yy*w+xx]=ink[yy*w+xx];
+      const pr=Math.max(2,Math.round(d.scale*2));
+      for(let yy=Math.max(y0,Math.floor(y-pr));yy<=Math.min(y1,Math.ceil(y+pr));yy++)for(let xx=x0;xx<=x1;xx++)mask[yy*w+xx]=ink[yy*w+xx];
+      for(let xx=Math.max(x0,Math.floor(x-pr));xx<=Math.min(x1,Math.ceil(x+pr));xx++)for(let yy=y0;yy<=y1;yy++)mask[yy*w+xx]=ink[yy*w+xx];
+    });
+  });
+  const segs=schAutoSegments(mask,w,h),nodes=[];
+  const node=(x,y)=>{
+    for(let i=0;i<nodes.length;i++)if(Math.hypot(nodes[i].x-x,nodes[i].y-y)<2.4)return i;
+    const id=nodes.length;nodes.push({x,y});return id;
+  };
+  segs.forEach(s=>{
+    if(s.axis==='h'){s.nodes.push(node(s.x1,s.y),node(s.x2,s.y));}
+    else{s.nodes.push(node(s.x,s.y1),node(s.x,s.y2));}
+  });
+  const hs=segs.filter(s=>s.axis==='h'),vs=segs.filter(s=>s.axis==='v');
+  hs.forEach(a=>vs.forEach(b=>{
+    if(b.x<a.x1-3||b.x>a.x2+3||a.y<b.y1-3||a.y>b.y2+3)return;
+    const end=Math.min(Math.abs(b.x-a.x1),Math.abs(b.x-a.x2),Math.abs(a.y-b.y1),Math.abs(a.y-b.y2))<7;
+    if(!end&&!schAutoDot(ink,w,h,b.x,a.y))return;
+    const n=node(b.x,a.y);a.nodes.push(n);b.nodes.push(n);
+  }));
+  ports.forEach(p=>{
+    let best=null,bd=1e9,qx=0,qy=0;
+    segs.forEach(s=>{
+      let x,y;if(s.axis==='h'){x=Math.max(s.x1,Math.min(s.x2,p.x));y=s.y;}else{x=s.x;y=Math.max(s.y1,Math.min(s.y2,p.y));}
+      const d=Math.hypot(p.x-x,p.y-y);if(d<bd){bd=d;best=s;qx=x;qy=y;}
+    });
+    const tol=Math.max(12,p.det.scale*5)+4;
+    if(best&&bd<=tol){const n=node(qx,qy);p.node=n;best.nodes.push(n);}
+  });
+  const parent=nodes.map((_,i)=>i),find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;},union=(a,b)=>{a=find(a);b=find(b);if(a!==b)parent[b]=a;};
+  segs.forEach(s=>{
+    const ids=[...new Set(s.nodes)];ids.sort((a,b)=>s.axis==='h'?nodes[a].x-nodes[b].x:nodes[a].y-nodes[b].y);
+    for(let i=1;i<ids.length;i++)union(ids[i-1],ids[i]);
+  });
+  const groups=new Map();let missed=0;
+  ports.forEach(p=>{if(p.node<0){missed++;return;}const k=find(p.node);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);});
+  const nets=[];
+  groups.forEach(list=>{
+    if(list.length<2){missed+=list.length;return;}
+    const used=new Set([0]),pairs=[];
+    while(used.size<list.length){
+      let bi=-1,bj=-1,bd=1e20;
+      used.forEach(i=>{for(let j=0;j<list.length;j++){if(used.has(j))continue;const d=Math.hypot(list[i].x-list[j].x,list[i].y-list[j].y);if(d<bd){bd=d;bi=i;bj=j;}}});
+      if(bj<0)break;used.add(bj);pairs.push({a:list[bi],b:list[bj]});
+    }
+    nets.push({ports:list,pairs,index:nets.length});
+  });
+  return {nets,missed,total:ports.length,segments:segs.length};
+}
+function schAutoLayout(detections,r){
+  const scales=detections.map(d=>d.scale).sort((a,b)=>a-b),ms=scales[Math.floor(scales.length/2)]||1;
+  const minX=Math.min(...detections.map(d=>d.x)),minY=Math.min(...detections.map(d=>d.y));
+  const comps=detections.map((d,i)=>{
+    const c=newComp(d.type,120+(d.x-minX)/ms,100+(d.y-minY)/ms,d.rot);c._sm={x:d.x/r.w,y:d.y/r.h};d.cid=c.id;d.index=i;return c;
+  });
+  const dims=c=>{const t=T[c.type],sw=c.rot%180!==0;return {w:sw?t.h:t.w,h:sw?t.w:t.h};};
+  for(let it=0;it<180;it++){
+    let moved=0;
+    for(let i=0;i<comps.length;i++)for(let j=i+1;j<comps.length;j++){
+      const a=comps[i],b=comps[j],da=dims(a),db=dims(b),dx=b.x-a.x,dy=b.y-a.y;
+      const ox=(da.w+db.w)/2+45-Math.abs(dx),oy=(da.h+db.h)/2+45-Math.abs(dy);
+      if(ox<=0||oy<=0)continue;
+      if(ox<oy){const s=dx===0?((i+j)%2?1:-1):Math.sign(dx),v=(ox+1)/2;a.x-=s*v;b.x+=s*v;moved=Math.max(moved,ox);}
+      else{const s=dy===0?((i+j)%2?1:-1):Math.sign(dy),v=(oy+1)/2;a.y-=s*v;b.y+=s*v;moved=Math.max(moved,oy);}
+    }
+    if(moved<.15)break;
+  }
+  return comps;
+}
+function schAutoLocalTerm(c,t){
+  const d=T[c.type].terms[t],a=c.rot*Math.PI/180;
+  return {x:c.x+d.x*Math.cos(a)-d.y*Math.sin(a),y:c.y+d.x*Math.sin(a)+d.y*Math.cos(a)};
+}
+function schAutoOut(c,t){
+  const d=T[c.type].terms[t],sz=SSZ[c.type]||EXSZ[c.type]||[44,44];let x=0,y=0;
+  if(Math.abs(d.x)>sz[0]/2+2)x=Math.sign(d.x);else y=Math.sign(d.y)||1;
+  const a=c.rot*Math.PI/180;return {x:x*Math.cos(a)-y*Math.sin(a),y:x*Math.sin(a)+y*Math.cos(a)};
+}
+function schAutoClean(pts){
+  const out=[];
+  pts.forEach(p=>{if(!out.length||Math.hypot(p.x-out[out.length-1].x,p.y-out[out.length-1].y)>.5)out.push({x:p.x,y:p.y});});
+  for(let i=1;i<out.length-1;i++){
+    const a=out[i-1],b=out[i],c=out[i+1];
+    if((Math.abs(a.x-b.x)<.6&&Math.abs(b.x-c.x)<.6)||(Math.abs(a.y-b.y)<.6&&Math.abs(b.y-c.y)<.6)){out.splice(i,1);i--;}
+  }
+  return out;
+}
+function schAutoRouter(comps,links){
+  const byId=new Map(comps.map(c=>[c.id,c])),placed=[],wires=[];
+  const bounds=comps.reduce((b,c)=>{const t=T[c.type],sw=c.rot%180!==0,w=sw?t.h:t.w,h=sw?t.w:t.h;b.x0=Math.min(b.x0,c.x-w/2);b.x1=Math.max(b.x1,c.x+w/2);b.y0=Math.min(b.y0,c.y-h/2);b.y1=Math.max(b.y1,c.y+h/2);return b;},{x0:0,y0:0,x1:600,y1:400});
+  const score=(pts,ca,cb)=>{
+    let cost=0;
+    for(let i=1;i<pts.length;i++){
+      const a=pts[i-1],b=pts[i],len=Math.abs(a.x-b.x)+Math.abs(a.y-b.y);cost+=len*.55+18;
+      const steps=Math.ceil(len/8);
+      for(let k=0;k<=steps;k++){
+        const t=k/Math.max(1,steps),x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;
+        for(const c of comps){
+          const d=T[c.type],sw=c.rot%180!==0,w=(sw?d.h:d.w)/2+5,h=(sw?d.w:d.h)/2+5;
+          if(Math.abs(x-c.x)>w||Math.abs(y-c.y)>h)continue;
+          const ownA=c===ca&&i===1&&Math.hypot(x-pts[0].x,y-pts[0].y)<35,ownB=c===cb&&i===pts.length-2&&Math.hypot(x-pts[pts.length-1].x,y-pts[pts.length-1].y)<35;
+          if(!ownA&&!ownB)cost+=900;
+        }
+      }
+      for(const old of placed)for(let j=1;j<old.length;j++){
+        const p=old[j-1],q=old[j],ah=Math.abs(a.y-b.y)<1,ph=Math.abs(p.y-q.y)<1;
+        if(ah&&ph&&Math.abs(a.y-p.y)<16){const ov=Math.min(Math.max(a.x,b.x),Math.max(p.x,q.x))-Math.max(Math.min(a.x,b.x),Math.min(p.x,q.x));if(ov>0)cost+=ov*(Math.abs(a.y-p.y)<7?38:2)+180;}
+        else if(!ah&&!ph&&Math.abs(a.x-p.x)<16){const ov=Math.min(Math.max(a.y,b.y),Math.max(p.y,q.y))-Math.max(Math.min(a.y,b.y),Math.min(p.y,q.y));if(ov>0)cost+=ov*(Math.abs(a.x-p.x)<7?38:2)+180;}
+        else if(ah!==ph){
+          const hx=ah?(p.x):(a.x),hy=ah?(a.y):(p.y),h=ah?a:p,v=ah?p:a;
+          const inH=hx>=Math.min(h.x,(ah?b:q).x)&&hx<=Math.max(h.x,(ah?b:q).x),inV=hy>=Math.min(v.y,(ah?q:b).y)&&hy<=Math.max(v.y,(ah?q:b).y);
+          if(inH&&inV){const end=Math.min(Math.hypot(hx-a.x,hy-a.y),Math.hypot(hx-b.x,hy-b.y),Math.hypot(hx-p.x,hy-p.y),Math.hypot(hx-q.x,hy-q.y))<8;if(!end)cost+=170;}
+        }
+      }
+    }
+    return cost;
+  };
+  links.forEach((lk,li)=>{
+    const ca=byId.get(lk.a.det.cid),cb=byId.get(lk.b.det.cid),A=schAutoLocalTerm(ca,lk.a.t),B=schAutoLocalTerm(cb,lk.b.t);
+    const oa=schAutoOut(ca,lk.a.t),ob=schAutoOut(cb,lk.b.t),a={x:A.x+oa.x*26,y:A.y+oa.y*26},b={x:B.x+ob.x*26,y:B.y+ob.y*26};
+    const xs=[(a.x+b.x)/2,a.x,b.x,a.x-55,a.x+55,b.x-55,b.x+55,bounds.x0-55,bounds.x1+55];
+    const ys=[(a.y+b.y)/2,a.y,b.y,a.y-55,a.y+55,b.y-55,b.y+55,bounds.y0-55,bounds.y1+55];
+    placed.forEach(p=>p.forEach((q,i)=>{if(i&&Math.abs(q.x-p[i-1].x)<1)xs.push(q.x-18,q.x+18);if(i&&Math.abs(q.y-p[i-1].y)<1)ys.push(q.y-18,q.y+18);}));
+    const candidates=[[A,a,{x:b.x,y:a.y},b,B],[A,a,{x:a.x,y:b.y},b,B]];
+    xs.forEach(x=>candidates.push([A,a,{x,y:a.y},{x,y:b.y},b,B]));
+    ys.forEach(y=>candidates.push([A,a,{x:a.x,y},{x:b.x,y},b,B]));
+    let best=null,bs=1e30;
+    candidates.forEach(raw=>{const p=schAutoClean(raw);let ok=true;for(let i=1;i<p.length;i++)if(Math.abs(p[i].x-p[i-1].x)>.7&&Math.abs(p[i].y-p[i-1].y)>.7)ok=false;if(!ok)return;const s=score(p,ca,cb);if(s<bs){bs=s;best=p;}});
+    if(!best)best=schAutoClean([A,a,{x:a.x,y:b.y},b,B]);
+    placed.push(best);wires.push({id:'w'+(uid++),a:{c:ca.id,t:lk.a.t},b:{c:cb.id,t:lk.b.t},customPath:best.slice(1,-1),color:SCH_AUTO_COLORS[lk.net%SCH_AUTO_COLORS.length]});
+  });
+  return wires;
+}
+function schAutoSourceBuild(source){
+  const list=(source.comps||[]).filter(c=>c&&T[c.type]);if(!list.length)throw new Error('empty');
+  const minX=Math.min(...list.map(c=>+c.x||0)),minY=Math.min(...list.map(c=>+c.y||0));
+  const rangeX=Math.max(1,Math.max(...list.map(c=>+c.x||0))-minX),rangeY=Math.max(1,Math.max(...list.map(c=>+c.y||0))-minY);
+  const dets=list.map((c,i)=>({type:c.type,x:+c.x||0,y:+c.y||0,rot:+c.rot||0,scale:1,score:1,index:i}));
+  const comps=schAutoLayout(dets,{w:rangeX,h:rangeY}),byOld=new Map();
+  comps.forEach((c,i)=>{const src=list[i];c.props=JSON.parse(JSON.stringify(src.props||T[c.type].props));c.tag=src.tag||'';c._sm=src.sm||{x:((+src.x||0)-minX)/rangeX,y:((+src.y||0)-minY)/rangeY};byOld.set(src.id,dets[i]);});
+  const parent=new Map(),find=k=>{if(!parent.has(k))parent.set(k,k);let r=k;while(parent.get(r)!==r){parent.set(r,parent.get(parent.get(r)));r=parent.get(r);}return r;},union=(a,b)=>{a=find(a);b=find(b);if(a!==b)parent.set(b,a);};
+  (source.wires||[]).forEach(w=>{if(w&&w.a&&w.b)union(w.a.c+':'+w.a.t,w.b.c+':'+w.b.t);});
+  const roots=new Map(),links=[],connected=new Set();
+  (source.wires||[]).forEach(w=>{
+    const a=w&&w.a&&byOld.get(w.a.c),b=w&&w.b&&byOld.get(w.b.c);if(!a||!b)return;
+    const root=find(w.a.c+':'+w.a.t);if(!roots.has(root))roots.set(root,roots.size);
+    links.push({a:{det:a,t:w.a.t},b:{det:b,t:w.b.t},net:roots.get(root)});connected.add(a.cid+':'+w.a.t);connected.add(b.cid+':'+w.b.t);
+  });
+  const wires=schAutoRouter(comps,links);let total=0;comps.forEach(c=>T[c.type].terms.forEach((d,t)=>{if(!d.hid){total++;}}));
+  const missed=Math.max(0,total-connected.size);syncActiveSheet();state.sheets.push({name:'识别成图 '+state.sheets.length,comps,wires});loadSheetIntoState(state.sheets.length-1);
+  const msg='已读取本应用生成的原理图来源数据，精确还原 '+comps.length+' 个元件和 '+wires.length+' 根连线；已重新调整间距与走线，请核对后运行。';
+  schAutoSay(msg,missed>0);SCH.min=true;schRender();toast('一键成图完成：'+comps.length+' 个元件 / '+wires.length+' 根连线');
+}
+async function schAutoBuild(){
+  if(schAutoBusy)return;
+  if(!SCH.img){toast('请先导入原理图图片或 PDF');schAutoSay('请先导入图片/PDF，再点击“一键成图”。',true);return;}
+  const btn=schEl('schAutoBtn'),url=SCH.img,source=SCH.autoSource;schAutoBusy=true;btn.disabled=true;btn.textContent='识别中…';
+  try{
+    if(source&&Array.isArray(source.comps)&&source.comps.length){schAutoSay('检测到本应用生成的原理图，正在精确还原元件与端口连接…');await schAutoYield();schAutoSourceBuild(source);return;}
+    schAutoSay('正在读取图片并提取图形特征…');
+    const im=await schAutoImage(url),r=schAutoRaster(im);
+    schAutoLongLines(r);const seeds=schAutoSeeds(r);await schAutoYield();
+    if(!seeds.length)throw new Error('empty');
+    const detections=await schAutoRecognize(r,seeds);
+    if(!detections.length){schAutoSay('未可靠识别到元件，未新建工作页。请换用线条清楚、无遮挡、分辨率更高的原理图。',true);toast('未可靠识别到元件，原工作页未改动');return;}
+    schAutoSay('已识别 '+detections.length+' 个元件，正在识别端口电气连接…');await schAutoYield();
+    const graph=schAutoNetworks(r,detections),links=[];
+    graph.nets.forEach(net=>net.pairs.forEach(p=>links.push({a:p.a,b:p.b,net:net.index})));
+    const comps=schAutoLayout(detections,r);schAutoSay('正在调整元件间距并规划互不重叠的线路…');await schAutoYield();
+    const wires=schAutoRouter(comps,links),low=detections.filter(d=>d.score<.62).length;
+    syncActiveSheet();state.sheets.push({name:'识别成图 '+state.sheets.length,comps,wires});loadSheetIntoState(state.sheets.length-1);
+    const uncertain=low?'；'+low+' 个元件置信度较低':'';
+    const msg='已新建工作页：识别 '+comps.length+' 个元件、'+wires.length+' 根连线；'+graph.missed+' 个端口未接'+uncertain+'。请对照原图核对后再运行。';
+    schAutoSay(msg,true);SCH.min=true;schRender();toast('一键成图完成：'+comps.length+' 个元件 / '+wires.length+' 根连线，请核对未接端口');
+  }catch(e){schAutoSay('图片解析或识别失败，未新建工作页。请使用清晰的 PNG/JPG，或先打开 PDF 对应页面。',true);toast('一键成图失败，原工作页未改动');}
+  finally{schAutoBusy=false;btn.disabled=false;btn.textContent='一键成图';}
+}
 /* 交互 */
 (function(){
   const ov=schEl('schOv'), hd=schEl('schHd'), view=schEl('schView'), file=schEl('schFile');
@@ -5793,8 +6256,9 @@ function schExport(){
     if(k==='pp'&&SCH.pdf){ schPdfPage(SCH.pdf.page-1); }
     if(k==='pn'&&SCH.pdf){ schPdfPage(SCH.pdf.page+1); }
     if(k==='imp'){ file.click(); }
+    if(k==='auto'){ schAutoBuild(); }
     if(k==='gen'){ const u=schemDataURL(); if(!u){ toast('画布为空'); return; }
-      SCH.pdf=null; SCH.img=u; SCH.name='当前画布'; SCH.s=1; SCH.tx=8; SCH.ty=8; schRender(); setTimeout(schFit,60); }
+      SCH.pdf=null; SCH.img=u; SCH.autoSource={comps:serializeComps(state.comps),wires:serializeWires(state.wires)}; SCH.name='当前画布'; SCH.s=1; SCH.tx=8; SCH.ty=8; schRender(); setTimeout(schFit,60); }
     if(k==='save'){ schExport(); }
     if(k==='chk'){ simulate(); state.dirty=false; state._issues=circuitIssues(); schRender();
       const n=(state._issues||[]).filter(x=>x.lv==='err').length;
@@ -5805,7 +6269,7 @@ function schExport(){
     if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)){ schLoadPdf(f); file.value=''; return; }
     SCH.pdf=null;
     const fr=new FileReader();
-    fr.onload=()=>{ SCH.pdf=null; SCH.img=String(fr.result||''); SCH.name=f.name.slice(0,26);
+    fr.onload=()=>{ SCH.pdf=null; SCH.autoSource=null; SCH.img=String(fr.result||''); SCH.name=f.name.slice(0,26);
       SCH.on=true; SCH.min=false; SCH.s=1; SCH.tx=8; SCH.ty=8; schRender(); setTimeout(schFit,80); };
     fr.onerror=()=>toast('图片读取失败');
     fr.readAsDataURL(f);
@@ -5907,10 +6371,10 @@ function boot(){
   renderQuiz();
   bindCalc();
   initPlcEditor();
-  resize();
   /* 属性面板收起按钮/展开标签 */
   try{ if(localStorage.getItem('dsim_insclosed')==='1'){ state.insClosed=true; } }catch(_){ }
   applyInsClosed();
+  resize();
   const _ic=document.getElementById('insClose'); if(_ic) _ic.onclick=()=>setInsClosed(true);
   const _it=document.getElementById('insTab'); if(_it) _it.onclick=()=>setInsClosed(false);
   window.addEventListener('resize',()=>{ resize(); if(!state.manualView) fitView(); if(!isNarrow()){ const l=document.querySelector('.lib'); if(l) l.classList.remove('open'); const i=document.querySelector('.inspect'); if(i) i.classList.remove('open'); } });
