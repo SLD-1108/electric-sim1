@@ -4804,7 +4804,7 @@ function restore(raw,toFuture){
   state.dirty=true; syncActiveSheet(); renderInspector();
 }
 
-let drag=null, pinch=null, pressTimer=null, pressAt=null;
+let drag=null, pinch=null, pressTimer=null, pressAt=null, rewireTimer=null;
 const ptrs=new Map();
 function cpos(e){ const r=cv.getBoundingClientRect(); return {sx:e.clientX-r.left, sy:e.clientY-r.top}; }
 function pdist(){
@@ -4856,6 +4856,20 @@ function onDown(e){
       state.pending=term;
       state.pendXY={x:wx,y:wy};
       drag={kind:'wire',sx:wx,sy:wy,moved:false};
+      /* 长按已接线端子：抓住这条线的这一端，拖到别的端子即改接 */
+      if(wt){
+        const side=(wt.a.c===term.c&&wt.a.t===term.t)?'a':'b';
+        clearTimeout(rewireTimer);
+        rewireTimer=setTimeout(()=>{
+          if(!drag || drag.kind!=='wire' || drag.moved) return;
+          state.pending=null; state.pendXY=null;
+          state.selWire=wt.id; state.selId=null;
+          state.wireEnd={x:wx,y:wy}; state.wireEndTarget=null;
+          drag={kind:'wireend', id:wt.id, side, moved:false};
+          state.dirty=true; renderInspector();
+          clickSnd('down'); toast('已抓住该端子的接线，拖到别的端子松开即改接');
+        },420);
+      }
       return;
     }
     connectTerm(state.pending, term);
@@ -4967,6 +4981,8 @@ cv.addEventListener('pointerdown',e=>{
     clearTimeout(pressTimer);
     pressTimer=setTimeout(()=>{
       if(!pressAt) return;
+      if(drag && drag.kind==='wireend'){ pressAt=null; return; }        /* 已进入改接 */
+      if(hitTerminal(pressAt.wx,pressAt.wy,8)){ pressAt=null; return; } /* 端子上的长按交给改接 */
       const w=hitWire(pressAt.wx,pressAt.wy);
       if(!w){ drag=null; pressAt=null; return; }   /* 空白长按：交给平移，不打断 */
       if(state.selWire===w.id && !state.check){         /* 已选中再长按才删，避免想拖线时误删 */
@@ -5070,6 +5086,7 @@ cv.addEventListener('pointermove',e=>{
 
 function endPtr(e){
   const d=drag;
+  clearTimeout(rewireTimer);
   /* 空白处轻点（没有拖动）才取消选中；拖动平移不改变选中 */
   if(d && d.kind==='pan' && e.type==='pointerup' && !d.moved){
     if(state.selId||state.selWire||state.pending){
@@ -5102,7 +5119,7 @@ function endPtr(e){
       w.customPath=null; w.pts=null;
       state.dirty=true; simulate(); toast('导线已改接');
     } else if(d.moved){
-      toast('松开在端子圆点上方可改接，拖线身可弯曲');
+      toast('松开在端子圆点上方即可完成改接');
     }
     state.wireEnd=null; state.wireEndTarget=null;
   }
@@ -5477,7 +5494,7 @@ function renderInspector(){
   if(!c){
     box.innerHTML = state.selWire
       ? '<p style="font-size:12px;color:#8795a4;margin:0">已选中一条导线。<br>按 Delete 可删除。</p>'
-      : '<p style="font-size:12px;color:#8795a4;margin:0;line-height:1.8">从元件库<b>拖拽</b>到画布即可添加。<br>点元件查看参数，单击开关类可通断。<br><b>拖导线中段</b>=改走线；<b>拖线头端子附近</b>=改接到别的端子。<br><b>右键点导线</b>=删除；手机<b>长按导线</b>同样删除。<br>双指捏合缩放，单指拖动画布。</p>';
+      : '<p style="font-size:12px;color:#8795a4;margin:0;line-height:1.8">从元件库<b>拖拽</b>到画布即可添加。<br>点元件查看参数，单击开关类可通断。<br><b>拖导线中段</b>=改走线；<b>拖线头端子附近</b>=改接到别的端子。<br><b>长按已接线的端子再拖动</b>=把这个端子的接线改到别的端子。<br><b>右键点导线</b>=删除；手机<b>长按导线</b>同样删除。<br>双指捏合缩放，单指拖动画布（拖动不会取消选中）。</p>';
     return;
   }
   let h='<div class="row"><span class="k">元件</span><span class="v">'+T[c.type].name+'</span></div>'+
