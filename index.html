@@ -406,6 +406,13 @@ option{background:#0f1d2a;color:#dbe8f4}
 .plchead{display:flex;justify-content:space-between;gap:10px;align-items:center;color:#9db3c6;font-size:12px;margin-bottom:10px}
 #plcProgEditor{width:100%;height:min(360px,52vh);resize:vertical;background:#0b141d;color:#cfe3f5;border:1px solid rgba(120,175,225,.3);border-radius:8px;padding:10px 12px;font:12.5px/1.7 ui-monospace,Consolas,monospace}
 #plcHelp{font-size:10.5px;line-height:1.7;color:#7f97ab;margin:8px 0 12px}
+#plcErrs{display:none}
+#plcErrs.on{display:block;margin-top:8px;padding:7px 10px;border:1px solid rgba(229,72,77,.4);background:rgba(229,72,77,.09);border-radius:8px}
+#plcErrs .ehead{font-size:11.5px;color:#ff9ea1;font-weight:600;margin-bottom:3px}
+#plcErrs .eline{font-size:11px;line-height:1.65;color:#efb9bb}
+.plcfast{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.plcfast button{background:#173044;border:1px solid #2d5876;color:#b9d8ee;border-radius:6px;font-size:11px;padding:4px 9px;cursor:pointer;font-family:inherit}
+.plcfast button:hover{background:#1d3b52}
 .plcmeta{display:grid;gap:8px;margin-top:14px}
 .plcrow{display:flex;justify-content:space-between;gap:10px;font-size:11.5px;border-bottom:1px dashed #1d3143;padding:6px 0;color:#c3d6e6}
 .plcrow span:first-child{color:#7f97ab;white-space:nowrap}
@@ -587,6 +594,11 @@ option{background:#0f1d2a;color:#dbe8f4}
     <div class="plcpane">
       <div class="plchead"><span>程序语句</span><span id="plcScanInfo"></span></div>
       <textarea id="plcProgEditor" spellcheck="false"></textarea>
+      <div id="plcErrs"></div>
+      <div class="plcfast">
+        <button data-snip="lock">插入自锁</button><button data-snip="timer">插入延时</button>
+        <button data-snip="count">插入计数</button><button data-snip="interlock">插入联锁</button>
+      </div>
       <div id="plcHelp"></div>
       <div class="btnrow">
         <button id="plcImpBtn">导入程序</button><button id="plcExpBtn">导出程序</button>
@@ -1439,6 +1451,45 @@ exReg('trafo',{
   },
   ctrls:[['sel','二次电压','emf',[24,36,110]]]
 });
+/* ---------------- 220V/110V 隔离变压器 ---------------- */
+/* L、N 接 220V 一次侧；110V、0 为二次侧输出。一次侧未通电时二次侧无输出 */
+exReg('tr110',{
+  name:'220V/110V 隔离变压器', cat:'电源', w:132, h:128,
+  terms:[{x:-40,y:-64,l:'L'},{x:-8,y:-64,l:'N'},{x:8,y:64,l:'110V'},{x:40,y:64,l:'0'}],
+  props:{emf:110}, sz:[96,96], des:['T','220/110'],
+  branch:c=>{
+    const pv=c._pv||0, sec=pv>=180? (c.props.emf||110) : 0;
+    return [{a:1,b:0,R:900,E:0},
+            sec? {a:3,b:2,R:0.4,E:sec} : {a:3,b:2,R:1e9,E:0}];
+  },
+  chk:c=>{
+    const v=(c._bv&&c._bv[0])||0;
+    if(Math.abs(v-(c._pv||0))>6){ c._pv=v; return true; }
+    return false;
+  },
+  phys:(g,c)=>{
+    sh(g,12,.4);
+    rr(g,-66,-62,132,124,6); g.fillStyle=fg(g,0,-62,0,62,[[0,'#4a3f36'],[.5,'#31281f'],[1,'#1b1510']]); g.fill();
+    nosh(g);
+    /* 铁芯 */
+    rr(g,-11,-34,22,68,3); g.fillStyle='#5b656f'; g.fill();
+    g.strokeStyle='rgba(0,0,0,.35)'; g.lineWidth=1; rr(g,-11,-34,22,68,3); g.stroke();
+    /* 一次 / 二次绕组 */
+    g.strokeStyle='rgba(232,182,112,.85)'; g.lineWidth=2.4;
+    for(let i=0;i<6;i++){ g.beginPath(); g.arc(-24,-24+i*9.6,8.6,0,7); g.stroke(); }
+    g.strokeStyle='rgba(150,205,240,.85)';
+    for(let i=0;i<6;i++){ g.beginPath(); g.arc(24,-24+i*9.6,8.6,0,7); g.stroke(); }
+    /* 铭牌 */
+    rr(g,-58,-58,30,15,2); g.fillStyle='#e9ecef'; g.fill();
+    txt(g,'220V',-43,-50.5,6.4,'#22262b',true);
+    rr(g,28,-58,30,15,2); g.fillStyle='#e9ecef'; g.fill();
+    txt(g,'110V',43,-50.5,6.4,'#22262b',true);
+    const pv=Math.round(c._pv||0);
+    txt(g,pv>=180? '输入 '+pv+'V' : '一次侧未通电',0,45,6.2,pv>=180?'rgba(120,230,170,.9)':'rgba(255,255,255,.35)',true);
+    screw(g,-40,-64,3.4); screw(g,-8,-64,3.4); screw(g,8,64,3.4); screw(g,40,64,3.4);
+  },
+  ctrls:[]
+});
 /* ---------------- PLC 与 DC24V 电源 ---------------- */
 /* PLC 程序语法（每行一条，# 之后是注释；顺序扫描，后句可引用前句结果）
    Y0 = X0 & !X1     输出线圈（Y0~Y3，也可写 M0 中间继电器 M0~M7）
@@ -1455,19 +1506,51 @@ function plcNorm(ln){
     .replace(/\b[Tt](\d{1,2})\b/g,(m,n)=>'T'+Math.max(0,Math.min(7,(+n)-1)))
     .replace(/\b[Cc](\d{1,2})\b/g,(m,n)=>'C'+Math.max(0,Math.min(7,(+n)-1)));
 }
-function plcCompile(src,dialect,rawLines){
-  const ls=[];
+/* 编译：返回可执行语句数组，错误挂在数组的 errors 属性上（不再静默丢行）
+   io 用于地址范围校验：{in:输入点数, out:输出点数} */
+function plcCompile(src,dialect,rawLines,io){
+  const ls=[], errs=[], lim=io||{in:16,out:16};
+  const maxLab=(k)=>dialect==='fx3u'? fx3Lab((k==='X'?lim.in:lim.out)-1) : String((k==='X'?lim.in:lim.out)-1);
+  const rangeErr=(k,i)=> k==='X' ? (i>=lim.in? 'X 地址超出范围：最大 X'+maxLab('X') : null)
+    : k==='Y' ? (i>=lim.out? 'Y 地址超出范围：最大 Y'+maxLab('Y') : null)
+    : (k==='M'? (i>=8? 'M 编号超出范围：只有 M0~M7' : null)
+             : (i>=8? k+' 编号超出范围：只有 '+k+'0~'+k+'7' : null));
+  const check=(ex,idx,raw)=>{
+    const s=String(ex||'');
+    if(/[^XxYyMmTtCc0-9&|!()\s]/.test(s)){ errs.push({idx,msg:'含有无法识别的符号'}); return false; }
+    let depth=0;
+    for(const ch of s){ if(ch==='(') depth++; else if(ch===')'){ depth--; if(depth<0) break; } }
+    if(depth!==0){ errs.push({idx,msg:'括号不配对'}); return false; }
+    if(/&&|\|\|/.test(s)||/^[&|]|[&|]$/.test(s.replace(/\s+/g,''))){ errs.push({idx,msg:'运算符位置不正确'}); return false; }
+    let bad=null;
+    s.replace(/([XxYyMmTtCc])\s*(\d{1,2})/g,(m,k,i)=>{ const e=rangeErr(k.toUpperCase(),+i); if(e&&!bad) bad=e; return m; });
+    if(bad){ errs.push({idx,msg:bad}); return false; }
+    return true;
+  };
   String(src||'').split(/\r?\n/).forEach((raw,idx)=>{
     let ln=raw.replace(/#.*$/,'').replace(/\t/g,' ').trim(); if(!ln) return;
     if(dialect==='s7') ln=plcNorm(ln);
+    /* 三菱八进制地址归一：X10~X17 → X8~X15（内部按 0~15 索引） */
+    else if(dialect==='fx3u') ln=ln.replace(/\b([XY])(1[0-7])\b/g,(m,k,n)=>k+(+n-2));
     const source=rawLines?rawLines[idx]:raw;
     let m=ln.match(/^([TC])\s*(\d{1,2})\s+(.+?)\s+K\s*(\d+)$/i);
-    if(m){ const sr=m[3].trim(); if(!/^[XxYyMmTtCc0-9&|!() ]+$/.test(sr)) return;
-           ls.push({k:m[1].toUpperCase(),i:+m[2],src:sr,set:+m[4],idx:idx,raw:source}); return; }
+    if(m){
+      const k=m[1].toUpperCase(), i=+m[2], sr=m[3].trim();
+      if(i>7){ errs.push({idx,msg:k+' 编号超出范围：只有 '+k+'0~'+k+'7'}); return; }
+      if(!check(sr,idx,source)) return;
+      ls.push({k,i,src:sr,set:Math.max(1,+m[4]),idx,raw:source}); return;
+    }
     m=ln.match(/^([YM])\s*(\d{1,2})\s*=\s*(.+)$/i);
-    if(m){ const ex=m[3].trim(); if(!/^[XxYyMmTtCc0-9&|!() ]+$/.test(ex)) return;
-           ls.push({k:m[1].toUpperCase(),i:+m[2],ex:ex,idx:idx,raw:source}); return; }
+    if(m){
+      const k=m[1].toUpperCase(), i=+m[2], ex=m[3].trim();
+      const re=rangeErr(k,i);
+      if(re){ errs.push({idx,msg:re}); return; }
+      if(!check(ex,idx,source)) return;
+      ls.push({k,i,ex,idx,raw:source}); return;
+    }
+    errs.push({idx,msg:'语句格式不正确，应形如 '+ (dialect==='s7'?'Q0.0 = I0.0':'Y0 = X0') +' 或 '+ (dialect==='s7'?'T1 I0.0 K30':'T0 X0 K50')});
   });
+  ls.errors=errs;
   return ls;
 }
 /* 把一行表达式预编译成函数，扫描时不再做字符串替换（提速） */
@@ -1492,14 +1575,22 @@ function plcState(c){
   if(P.src!==c.props.prog){
     P.src=c.props.prog;
     P.raw=String(P.src||'').split(/\r?\n/);
-    P.lines=plcCompile(P.src, c.type==='plc1200'?'s7':'fx', P.raw);
+    P.lines=plcCompile(P.src, plcIsS7(c)?'s7':(plcIsFx3u(c)?'fx3u':'fx'), P.raw, plcIO(c));
+    P.errors=P.lines.errors||[];
     P.scan=0; P.ms=0; P.E=null;
     P.M.fill(false); P.T.forEach(t=>{t.acc=0;t.q=false;}); P.C.forEach(x=>{x.acc=0;x.q=false;x.last=false;});
   }
   return P;
 }
 function plcIsS7(c){ return c&&c.type==='plc1200'; }
+/* 三菱 FX 系列：16 入 / 16 出，X/Y 采八进制编号（X0~X7、X10~X17） */
+const PLC_IO={plc:{in:4,out:4},plc1200:{in:14,out:32},fx3u:{in:16,out:16}};
+function plcIsPLC(c){ return !!(c&&PLC_IO[c.type]); }
+function plcIO(c){ return PLC_IO[c&&c.type]||{in:0,out:0}; }
+function plcIsFx3u(c){ return !!c&&c.type==='fx3u'; }
+function fx3Lab(i){ return i<8? String(i) : '1'+(i-8); }
 function plcAddrLabel(c,k,i){
+  if(plcIsFx3u(c)) return k+fx3Lab(i);
   const s7=plcIsS7(c);
   if(!s7) return k+i;
   if(k==='X') return 'I'+Math.floor(i/8)+'.'+(i%8);
@@ -1511,6 +1602,7 @@ function plcAddrLabel(c,k,i){
 }
 function plcCoilLabel(c,l){ return plcAddrLabel(c,l.k,l.i); }
 function plcFormatExpr(c,ex){
+  if(plcIsFx3u(c)) return String(ex||'').replace(/([XxYyMmTtCc])(\d+)/g,(m,k,i)=>plcAddrLabel(c,k.toUpperCase(),+i));
   if(!plcIsS7(c)) return String(ex||'');
   return String(ex||'').replace(/([XxYyMmTtCc])(\d+)/g,(m,k,i)=>plcAddrLabel(c,k.toUpperCase(),+i));
 }
@@ -1534,7 +1626,7 @@ function plcLineOn(P,l){
 }
 function plcTokOn(P,t){ return !!(P&&P.E&&P.E[t.k]&&P.E[t.k][t.i]); }
 function plcNextContact(c,P){
-  const max=plcIsS7(c)?14:4, used=new Set();
+  const max=plcIsS7(c)?14:(plcIsFx3u(c)?16:4), used=new Set();
   (P?P.lines:[]).forEach(l=>plcTokens(l.ex||l.src||'').forEach(t=>used.add(t.k+t.i)));
   for(let i=0;i<max;i++) if(!used.has('X'+i)) return 'X'+i;
   return 'M0';
@@ -1544,7 +1636,8 @@ function plcRun(c,IN,dt){
   const t0=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
   const P=plcState(c);
   const s7=c.type==='plc1200';
-  const nIn=s7?Math.max(14,(IN||[]).length):4, nOut=s7?32:4;
+  const io=plcIO(c);
+  const nIn=Math.max(io.in,(IN||[]).length), nOut=io.out;
   const X=new Array(nIn).fill(0); (IN||[]).forEach((v,i)=>{ if(i<nIn) X[i]=v?1:0; });
   const E={X:X,Y:new Array(nOut).fill(0),M:P.M,
            T:P.T.map(t=>t.q?1:0),C:P.C.map(x=>x.q?1:0)};
@@ -1573,7 +1666,7 @@ function plcRun(c,IN,dt){
 }
 /* 扫描线：按各自扫描周期（props.scan）循环执行，与导线是否变化无关 */
 function plcTick(){
-  const list=state.comps.filter(c=>c.type==='plc'||c.type==='plc1200'); if(!list.length) return;
+  const list=state.comps.filter(c=>plcIsPLC(c)); if(!list.length) return;
   const now=(typeof performance!=='undefined'&&performance.now)?performance.now():Date.now();
   let ch=false;
   list.forEach(c=>{
@@ -1590,7 +1683,7 @@ function plcTick(){
   if(ch) simulate();
   /* PLC 编程台打开时轻量刷新扫描/IO 和梯形图（不重绘面板，避免输入框失焦） */
   const sc=plcEditorComp();
-  if(sc&&(sc.type==='plc'||sc.type==='plc1200') && now-(state._plcUiT||0)>100){
+  if(sc&&plcIsPLC(sc) && now-(state._plcUiT||0)>100){
     state._plcUiT=now;
     const P=plcState(sc);
     plcFillStatus(sc,P);
@@ -1676,12 +1769,17 @@ function plcLadderAction(c,ev){
     plcSetLine(c,li,plcLineText(c,nl)); return;
   }
   if(lad==='coil'&&(l.k==='Y'||l.k==='M')){
-    const old=plcCoilLabel(c,l), v=prompt('输入线圈地址（'+(s7?'Q0.0 / M0.0':'Y0 / M0')+'）',old);
+    const old=plcCoilLabel(c,l), v=prompt('输入线圈地址（'+(s7?'Q0.0 / M0.0':(plcIsFx3u(c)?'Y0~Y17 / M0~M7':'Y0 / M0'))+'）',old);
     if(!v) return;
     let nl=null, m;
     if(s7){
       m=v.match(/^Q(\d)\.(\d)$/i); if(m) nl=Object.assign({},l,{k:'Y',i:+m[1]*8+(+m[2])});
       else { m=v.match(/^M(\d)\.(\d)$/i); if(m) nl=Object.assign({},l,{k:'M',i:+m[1]*8+(+m[2])}); }
+    } else if(plcIsFx3u(c)){
+      /* 三菱八进制：Y0~Y7、Y10~Y17；M0~M7 */
+      m=v.match(/^([YM])(1?[0-7])$/i);
+      if(m){ const kk=m[1].toUpperCase(), raw=m[2], idx=(raw.length>1?8+ +raw[1]:+raw);
+             if(kk==='M'? idx<8 : idx<16) nl=Object.assign({},l,{k:kk,i:idx}); }
     } else {
       m=v.match(/^([YM])(\d)$/i); if(m) nl=Object.assign({},l,{k:m[1].toUpperCase(),i:+m[2]});
     }
@@ -1692,35 +1790,53 @@ function plcLadderAction(c,ev){
 function plcEditorComp(){ return compById(state.plcEditId)||compById(state.selId); }
 function plcFillStatus(c,P){
   if(!c) return;
-  const s7=c.type==='plc1200';
-  const iLab=i=>s7?('I'+Math.floor(i/8)+'.'+(i%8)):('X'+i);
-  const oLab=i=>s7?('Q'+Math.floor(i/8)+'.'+(i%8)):('Y'+i);
+  const s7=plcIsS7(c), io=plcIO(c);
+  const iLab=i=>s7?('I'+Math.floor(i/8)+'.'+(i%8)):('X'+(plcIsFx3u(c)?fx3Lab(i):i));
+  const oLab=i=>s7?('Q'+Math.floor(i/8)+'.'+(i%8)):('Y'+(plcIsFx3u(c)?fx3Lab(i):i));
   const mLab=i=>s7?('M0.'+i):('M'+i);
   const txtIO=(arr,n,lab)=>{ const a=arr||new Array(n).fill(0); let h=''; for(let i=0;i<n;i++) h+=lab(i)+(a[i]?'●':'○')+' '; return h.trim(); };
   const set=(id,t)=>{ const el=document.getElementById(id); if(el&&el.textContent!==t) el.textContent=t; };
-  set('plcScanInfo',(P?P.scan:0)+' 次 · '+(P?P.lines.length:0)+' 行 · '+((P&&P.ms)||0).toFixed(2)+' ms');
+  set('plcScanInfo',(P?P.scan:0)+' 次 · '+(P?P.lines.length:0)+' 行 · '+((P&&P.ms)||0).toFixed(2)+' ms'
+    +((P&&P.errors&&P.errors.length)?' · ⚠ '+P.errors.length+' 处错误':''));
   set('plcPowerInfo',c._pwr?('正常 '+((c._coilV||0)).toFixed(0)+'V'):(s7?'无 DC24V 供电':'无 AC 供电'));
   set('plcMInfo',((P&&P.M)||[]).map((v,i)=>mLab(i)+(v?'●':'○')).join(' ')||'—');
-  set('plcInInfo',txtIO(c._in,s7?Math.max(14,(c._in||[]).length):4,iLab));
-  set('plcOutInfo',txtIO(c._out,s7?14:4,oLab));
+  set('plcInInfo',txtIO(c._in,s7?Math.max(14,(c._in||[]).length):io.in,iLab));
+  set('plcOutInfo',txtIO(c._out,s7?14:io.out,oLab));
 }
 function renderPlcEditor(){
   const ov=document.getElementById('plcOv'); if(!ov||!ov.classList.contains('on')) return;
   const c=plcEditorComp();
-  if(!c||(c.type!=='plc'&&c.type!=='plc1200')){ closePlcEditor(); return; }
+  if(!plcIsPLC(c)){ closePlcEditor(); return; }
   state.plcEditId=c.id;
-  const P=plcState(c), s7=c.type==='plc1200', ed=document.getElementById('plcProgEditor');
+  const P=plcState(c), s7=plcIsS7(c), f3=plcIsFx3u(c), ed=document.getElementById('plcProgEditor');
   if(ed&&document.activeElement!==ed) ed.value=c.props.prog||'';
   document.getElementById('plcOvName').textContent=T[c.type].name+(c.tag?' · '+c.tag:'');
   document.getElementById('plcHelp').innerHTML=s7
     ?'每行一条：Q0.0 = I0.0 &amp; !I0.1 · I0.0~I1.5 / Q0.0~Q1.5 / M0.0~M0.7 · T1 I0.0 K30（延时 3s）· C1 I0.0 K5（计 5 次）'
-    :'每行一条：Y0 = X0 &amp; !X1 · M1=M0&amp;X1 · T0 X0 K50（延时 5s）· C0 X0 K5（计 5 次）';
+    :(f3
+      ?'每行一条：Y0 = X0 &amp; !X1 · 输入 X0~X7、X10~X17 · 输出 Y0~Y7、Y10~Y17（八进制）· M0~M7 · T0 X0 K50（延时 5s）· C0 X0 K5（计 5 次）'
+      :'每行一条：Y0 = X0 &amp; !X1 · M1=M0&amp;X1 · T0 X0 K50（延时 5s）· C0 X0 K5（计 5 次）');
+  /* 编译错误提示：写错的行不再静默丢弃，逐条列出原因 */
+  const errBox=document.getElementById('plcErrs');
+  if(errBox){
+    const es=(P&&P.errors)||[];
+    const sig=es.map(e=>e.idx+':'+e.msg).join('|');
+    if(errBox._sig!==sig){                     /* 扫描刷新频繁，内容没变就不重绘 */
+      errBox._sig=sig;
+      if(es.length){
+        errBox.className='on';
+        errBox.innerHTML='<div class="ehead">⚠ '+es.length+' 行未生效（其余语句仍正常执行）</div>'+
+          es.slice(0,8).map(e=>'<div class="eline">第 '+(e.idx+1)+' 行：'+e.msg+'</div>').join('')+
+          (es.length>8?'<div class="eline">… 其余 '+(es.length-8)+' 处已省略</div>':'');
+      } else { errBox.className=''; errBox.innerHTML=''; }
+    }
+  }
   document.getElementById('plcLadder').innerHTML=plcLadderHTML(c,P);
   plcFillStatus(c,P);
 }
 function openPlcEditor(){
   const c=plcEditorComp();
-  if(!c||(c.type!=='plc'&&c.type!=='plc1200')){ toast('请先选中一个 PLC 元件'); return; }
+  if(!c||!plcIsPLC(c)){ toast('请先选中一个 PLC 元件'); return; }
   state.plcEditId=c.id;
   document.getElementById('plcOv').classList.add('on');
   renderPlcEditor();
@@ -1733,12 +1849,47 @@ function closePlcEditor(){
 function initPlcEditor(){
   const ov=document.getElementById('plcOv'); if(!ov) return;
   document.getElementById('plcClose').onclick=closePlcEditor;
-  document.getElementById('plcProgEditor').onchange=ev=>{
+  const ed=document.getElementById('plcProgEditor');
+  const applyProg=v=>{
     const c=plcEditorComp(); if(!c) return;
-    c.props.prog=ev.target.value; c._pls=null; c._inKey=null; state.dirty=true; simulate(); renderPlcEditor();
+    if(c.props.prog===v) return;
+    c.props.prog=v; c._pls=null; c._inKey=null; state.dirty=true; simulate(); renderPlcEditor();
   };
+  /* 边写边编译：停止输入 300ms 后自动应用，无需等失焦 */
+  let tmr=0;
+  ed.oninput=ev=>{ const v=ev.target.value; clearTimeout(tmr); tmr=setTimeout(()=>applyProg(v),300); };
+  ed.onchange=ev=>{ clearTimeout(tmr); applyProg(ev.target.value); };
+  ed.onkeydown=ev=>{ if((ev.ctrlKey||ev.metaKey)&&ev.key==='Enter'){ ev.preventDefault(); clearTimeout(tmr); applyProg(ev.target.value); } };
+  /* 常用语句片段：按当前 PLC 机型生成地址写法，插入到光标处 */
+  const snips={
+    lock:c=>plcIsS7(c)
+      ?'# 自锁：I0.0 启动 / I0.1 停止\nM0.0 = I0.0 | M0.0 & !I0.1\nQ0.0 = M0.0'
+      :'# 自锁：X0 启动 / X1 停止\nM0 = X0 | M0 & !X1\nY0 = M0',
+    timer:c=>plcIsS7(c)
+      ?'# I0.2 接通 1.5s 后 Q0.1 输出\nT1 I0.2 K15\nQ0.1 = T1'
+      :'# X2 接通 1.5s 后 Y1 输出\nT0 X2 K15\nY1 = T0',
+    count:c=>plcIsS7(c)
+      ?'# I0.3 计数 3 次后 Q0.2 输出\nC1 I0.3 K3\nQ0.2 = C1'
+      :'# X3 计数 3 次后 Y2 输出\nC0 X3 K3\nY2 = C0',
+    interlock:c=>plcIsS7(c)
+      ?'# 互锁：Q0.0 与 Q0.1 不能同时输出\nQ0.0 = I0.0 & !I0.1 & !Q0.1\nQ0.1 = I0.1 & !I0.0 & !Q0.0'
+      :'# 互锁：Y0 与 Y1 不能同时输出\nY0 = X0 & !X1 & !Y1\nY1 = X1 & !X0 & !Y0'
+  };
+  document.querySelectorAll('.plcfast button').forEach(btn=>{
+    btn.onclick=()=>{
+      const c=plcEditorComp(); if(!c) return;
+      const snip=snips[btn.dataset.snip]?snips[btn.dataset.snip](c):'';
+      if(!snip) return;
+      const pos=ed.selectionStart==null?ed.value.length:ed.selectionStart;
+      const before=ed.value.slice(0,pos), after=ed.value.slice(pos);
+      const text=(before&&!/\n$/.test(before)?'\n':'')+snip+'\n';
+      ed.value=before+text+after;
+      ed.focus(); ed.setSelectionRange(pos+text.length,pos+text.length);
+      applyProg(ed.value);
+    };
+  });
   document.getElementById('plcImpBtn').onclick=()=>{
-    const c=plcEditorComp(); if(!c){ toast('请先选中一个 PLC 元件'); return; }
+    const c=plcEditorComp(); if(!c||!plcIsPLC(c)){ toast('请先选中一个 PLC 元件'); return; }
     const inp=document.createElement('input');
     inp.type='file'; inp.accept='.txt,.prg,.awl,.csv,.lst,.json,text/plain,application/json';
     inp.onchange=()=>{ const f=inp.files&&inp.files[0]; if(f) plcImportFile(f,c.id); };
@@ -2008,6 +2159,272 @@ exReg('plc1200',{
     for(let i=0;i<16;i++){ const y=-96+i*20; screw(g,118,y,3.8); }
   },
   ctrls:[]
+});
+/* ---------------- 三菱 FX3U-32MR（16 入 / 16 出，AC 供电，继电器输出） ---------------- */
+/* 程序写法与 FX 系列一致，# 后为注释
+   Y0 = X0 & !X1            输出 Y0~Y7、Y10~Y17（八进制编号）
+   M0 = X0 | M0 & !X1       中间继电器 M0~M7
+   T0 X0 K50                定时器 T0：X0 接通 5s 后动作
+   C0 X0 K5                 计数器 C0：X0 计数 5 次后动作
+   端子：X0~X17 / COM 输入，Y0~Y17 / COM0 输出，L、N、PE 供电，24V+、0V 为内部 24V 电源 */
+exReg('fx3u',{
+  name:'三菱 FX3U-32MR PLC', cat:'工控元件', w:236, h:440,
+  terms:(()=>{
+    const L=[],R=[];
+    for(let i=0;i<16;i++) L.push({x:-118,y:-164+i*21,l:'X'+fx3Lab(i)});  /* 0-15   X0~X17 */
+    L.push({x:-118,y:172,l:'COM'});                                       /* 16     输入公共端 S/S */
+    for(let i=0;i<16;i++) R.push({x:118,y:-164+i*21,l:'Y'+fx3Lab(i)});   /* 17-32  Y0~Y17 */
+    R.push({x:118,y:172,l:'COM0'});                                       /* 33     输出公共端 */
+    return L.concat(R,[{x:-88,y:202,l:'24V+'},{x:-44,y:202,l:'0V'},      /* 34-38  电源 */
+                       {x:0,y:202,l:'L'},{x:44,y:202,l:'N'},{x:88,y:202,l:'PE'}]);
+  })(),
+  props:{prog:'Y0 = X0', scan:20}, sz:[228,440], des:['PLC','FX3U-32MR'],
+  branch:c=>{
+    const on=(c._out||[]), pwr=c._pwr?24:0;
+    const br=[
+      {a:36,b:37,R:2600,E:0},          /* L ↔ N：供电检测 → _coilV */
+      {a:35,b:34,R:0.7,E:pwr}          /* 0V ↔ 24V+：内部 DC24V 电源 */
+    ];
+    for(let i=0;i<16;i++) br.push({a:i,b:16,R:1500,E:0});                  /* X 对 COM 的输入回路 */
+    for(let i=0;i<16;i++) br.push({a:33,b:17+i,R:on[i]?0.02:1e9,E:0});     /* COM0 ↔ Y 继电器触点 */
+    return br;
+  },
+  chk:c=>{
+    let ch=false;
+    const pwr=(c._coilV||0)>60;
+    if(!!c._pwr!==pwr){ c._pwr=pwr; ch=true; }
+    const bv=c._bv||[], IN=new Array(16).fill(0);
+    for(let i=0;i<16;i++) IN[i]= pwr && (bv[2+i]||0)>14 ? 1:0;
+    c._in=IN.map(v=>!!v);
+    if(!pwr){
+      if(!c._out||c._out.length!==16||c._out.some(v=>!!v)){ c._out=new Array(16).fill(0); ch=true; }
+      c._inKey=IN.join('')+'#pwroff';
+      return ch;
+    }
+    /* 输入或程序变化立即扫描一次，输出变化触发重算 */
+    const key=IN.join('')+'#'+(c.props.prog||'');
+    if(key!==c._inKey){
+      c._inKey=key;
+      const Y=plcRun(c,IN,0);
+      if(!c._out||c._out.length!==Y.length||Y.some((v,i)=>!!c._out[i]!==v)){ c._out=Y; ch=true; }
+    }
+    return ch;
+  },
+  phys:(g,c)=>{
+    g.save(); g.translate(0,-68);
+    sh(g,16,.45);
+    rr(g,-118,-152,236,440,10);
+    g.fillStyle=fg(g,0,-152,0,190,[[0,'#565f68'],[.42,'#3a424b'],[1,'#1d2329']]); g.fill();
+    nosh(g);
+    g.strokeStyle='rgba(255,255,255,.10)'; g.lineWidth=1; rr(g,-118,-152,236,432,10); g.stroke();
+    /* 顶部铭牌 */
+    rr(g,-108,-145,216,46,5); g.fillStyle=fg(g,0,-145,0,-99,[[0,'#f6f9fc'],[1,'#c5cfda']]); g.fill();
+    g.strokeStyle='rgba(0,0,0,.12)'; g.lineWidth=1; rr(g,-108,-145,216,46,5); g.stroke();
+    txtL(g,'MITSUBISHI',-98,-136,11,'#c8102e',true);
+    txtL(g,'MELSEC FX3U-32MR',-98,-123,8.2,'#1d262f',true);
+    txtL(g,'AC100-240V   16 IN / 16 OUT   继电器输出',-98,-111,5.6,'#54636f');
+    const pwr=!!c._pwr, blink=Math.floor((state.tick||0)/16)%2;
+    g.beginPath(); g.arc(86,-132,4.6,0,7);
+    if(pwr){ g.shadowColor='#37e884'; g.shadowBlur=10; }
+    g.fillStyle=pwr?(blink?'#3ff08d':'#1d7a49'):'#243029'; g.fill(); g.shadowBlur=0;
+    txt(g,'RUN',86,-119,5.8,pwr?'#146b42':'rgba(70,88,102,.45)',true);
+    g.beginPath(); g.arc(102,-132,3,0,7); g.fillStyle='#2a2f34'; g.fill();
+    txt(g,'ERR',102,-119,5.4,'rgba(70,88,102,.4)',true);
+    /* 中部端子区 */
+    rr(g,-106,-94,212,336,5); g.fillStyle=fg(g,0,-94,0,242,[[0,'#242b32'],[1,'#14181d']]); g.fill();
+    g.strokeStyle='rgba(255,255,255,.06)'; g.lineWidth=1; rr(g,-106,-94,212,336,5); g.stroke();
+    for(let i=0;i<16;i++){
+      const y=-88+i*21, xi=c._in&&c._in[i], yi=c._out&&c._out[i];
+      txt(g,'X'+fx3Lab(i),-88,y,6.2,xi?'rgba(120,240,175,.95)':'rgba(150,235,190,.55)',true);
+      g.beginPath(); g.arc(-58,y,4,0,7);
+      if(xi){ g.shadowColor='#37e884'; g.shadowBlur=12; }
+      g.fillStyle=xi?'#37e884':'#223027'; g.fill(); g.shadowBlur=0;
+      g.strokeStyle='rgba(0,0,0,.4)'; g.lineWidth=.7; g.stroke();
+      g.beginPath(); g.arc(58,y,4,0,7);
+      if(yi){ g.shadowColor='#ffb648'; g.shadowBlur=12; }
+      g.fillStyle=yi?'#ffb648':'#2b2519'; g.fill(); g.shadowBlur=0;
+      g.strokeStyle='rgba(0,0,0,.4)'; g.lineWidth=.7; g.stroke();
+      txt(g,'Y'+fx3Lab(i),88,y,6.2,yi?'rgba(255,205,130,.95)':'rgba(255,210,150,.55)',true);
+    }
+    txt(g,'MELSEC',0,20,8,'rgba(140,200,255,.32)',true);
+    txt(g,'SCAN '+(c._pls?c._pls.scan:0)+' 次 / '+(c.props.scan||20)+'ms',0,32,6.2,pwr?'rgba(120,225,170,.45)':'rgba(255,255,255,.2)',true);
+    /* 左侧输入端子排（X0~X17 + COM） */
+    rr(g,-126,-105,18,352,3); g.fillStyle='#1b2025'; g.fill();
+    rr(g,108,-105,18,352,3); g.fill();
+    for(let i=0;i<16;i++){ const y=-96+i*21; rr(g,-124,y-8,14,16,2); g.fillStyle='#3f464e'; g.fill(); }
+    for(let i=0;i<16;i++){ const y=-96+i*21; rr(g,110,y-8,14,16,2); g.fillStyle='#3f464e'; g.fill(); }
+    rr(g,-124,232,14,16,2); g.fillStyle='#5a4a3a'; g.fill();
+    rr(g,110,232,14,16,2); g.fillStyle='#5a4a3a'; g.fill();
+    /* 底部电源端子 */
+    rr(g,-102,250,204,34,3); g.fillStyle='#1b2025'; g.fill();
+    const pwrTerms=[[-88,'24V+','#e5484d'],[-44,'0V','#3b82f6'],[0,'L','#8a5a2b'],[44,'N','#26313c'],[88,'PE','#5fc47a']];
+    pwrTerms.forEach(([x,lab,col])=>{
+      g.beginPath(); g.arc(x,270,5,0,7); g.fillStyle=col; g.fill();
+      g.strokeStyle='rgba(255,255,255,.25)'; g.lineWidth=.8; g.stroke();
+      screw(g,x,270,3.6);
+    });
+    txt(g,'24V+   0V     L     N     PE',0,259,6.6,'rgba(215,228,242,.72)',true);
+    /* 端子螺钉 */
+    for(let i=0;i<16;i++){ const y=-96+i*21; screw(g,-118,y,3.4); screw(g,118,y,3.4); }
+    screw(g,-118,240,3.8); screw(g,118,240,3.8);
+    txt(g,'COM',-92,240,6,'rgba(230,205,160,.85)',true);
+    txt(g,'COM0',92,240,6,'rgba(230,205,160,.85)',true);
+    g.restore();
+  },
+  ctrls:[]
+});
+/* ---------------- 默纳克一体控制器 NICE-L-C-4005 ---------------- */
+/* 上排信号端子：XCM X25 X26 X27 X28 XCM CAN+ CAN- COM
+   下排动力端子：R S T PE PB (+) U V W
+   R/S/T 接通 380V 后，U/V/W 输出三相电（内部星点隐藏） */
+exReg('nice4005',{
+  name:'默纳克一体控制器 NICE-L-C-4005', cat:'工控元件', w:340, h:210,
+  terms:[
+    {x:-144,y:-105,l:'XCM'},{x:-108,y:-105,l:'X25'},{x:-72,y:-105,l:'X26'},
+    {x:-36,y:-105,l:'X27'},{x:0,y:-105,l:'X28'},{x:36,y:-105,l:'XCM'},
+    {x:72,y:-105,l:'CAN+'},{x:108,y:-105,l:'CAN-'},{x:144,y:-105,l:'COM'},
+    {x:-144,y:105,l:'R'},{x:-108,y:105,l:'S'},{x:-72,y:105,l:'T'},
+    {x:-36,y:105,l:'PE'},{x:0,y:105,l:'PB'},{x:36,y:105,l:'(+)'},
+    {x:72,y:105,l:'U'},{x:108,y:105,l:'V'},{x:144,y:105,l:'W'},
+    {x:0,y:0,l:'★',hid:true}
+  ],
+  props:{pw:false}, sz:[300,180], des:['NICE','4005'],
+  branch:c=>{
+    const b=[{a:9,b:10,R:1e6,E:0},{a:10,b:11,R:1e6,E:0}];
+    if(c.props.pw) b.push(
+      {a:15,b:18,R:0.5,E:220,ph:0},
+      {a:16,b:18,R:0.5,E:220,ph:1},
+      {a:17,b:18,R:0.5,E:220,ph:2});
+    else b.push(
+      {a:15,b:18,R:1e9,E:0},{a:16,b:18,R:1e9,E:0},{a:17,b:18,R:1e9,E:0});
+    return b;
+  },
+  chk:c=>{
+    const bv=c._bv||[];
+    const pw=(bv[0]>280)&&(bv[1]>280);
+    if(pw!==!!c.props.pw){ c.props.pw=pw; return true; }
+    return false;
+  },
+  phys:(g,c)=>{
+    const pw=!!c.props.pw;
+    sh(g,14,.42);
+    rr(g,-165,-105,330,210,10);
+    g.fillStyle=fg(g,0,-105,0,105,[[0,'#414a55'],[.45,'#2d343c'],[1,'#1c2127']]); g.fill();
+    nosh(g);
+    g.strokeStyle='rgba(255,255,255,.10)'; g.lineWidth=1; rr(g,-165,-105,330,210,10); g.stroke();
+    /* 上下端子排 */
+    rr(g,-158,-105,316,17,3);
+    g.fillStyle=fg(g,0,-105,0,-88,[[0,'#ccd3db'],[1,'#8b939c']]); g.fill();
+    rr(g,-158,88,316,17,3);
+    g.fillStyle=fg(g,0,88,0,105,[[0,'#ccd3db'],[1,'#8b939c']]); g.fill();
+    for(let i=0;i<9;i++){
+      const x=-144+i*36;
+      screw(g,x,-96.5,4.2); screw(g,x,96.5,4.2);
+    }
+    /* 型号铭牌 */
+    txt(g,'NICE-L-C-4005',0,-58,11,'#e8eef6',true);
+    txt(g,'默纳克一体控制器',0,-42,8.4,'rgba(200,215,230,.85)');
+    /* 40P 排线接口 */
+    rr(g,-146,-28,26,56,3); g.fillStyle='#181d23'; g.fill();
+    g.strokeStyle='rgba(255,255,255,.16)'; g.lineWidth=1; rr(g,-146,-28,26,56,3); g.stroke();
+    txt(g,'40P',-133,-16,5.6,'rgba(230,205,160,.9)',true);
+    txt(g,'排线',-133,-2,5.2,'rgba(200,215,230,.7)');
+    txt(g,'接口',-133,10,5.2,'rgba(200,215,230,.7)');
+    /* 通讯板 */
+    rr(g,-96,-26,170,52,4); g.fillStyle='#20262d'; g.fill();
+    g.strokeStyle='rgba(255,255,255,.14)'; g.lineWidth=1; rr(g,-96,-26,170,52,4); g.stroke();
+    txt(g,'MCTC-PG-E',-11,-11,8.6,'#e8eef6',true);
+    txt(g,'默纳克通讯板',-11,6,6.4,'rgba(200,215,230,.75)');
+    rr(g,76,-22,22,44,3); g.fillStyle='#2a323a'; g.fill();
+    txt(g,'编码',87,-8,4.8,'rgba(200,215,230,.7)');
+    txt(g,'器口',87,3,4.8,'rgba(200,215,230,.7)');
+    /* 上电指示 */
+    g.beginPath(); g.arc(128,50,4.4,0,7);
+    g.fillStyle=pw?'#35c46d':'#5c2f2f'; g.fill();
+    if(pw){ g.strokeStyle='rgba(53,196,109,.45)'; g.lineWidth=3; g.beginPath(); g.arc(128,50,7,0,7); g.stroke(); }
+    txt(g,'POWER',128,64,5.4,pw?'rgba(120,230,170,.85)':'rgba(255,255,255,.3)',true);
+  },
+  sch:(g,c)=>{
+    const on=!!c.props.pw;
+    rr(g,-150,-90,300,180,6); g.fillStyle='#fff'; g.fill();
+    g.strokeStyle='#334155'; g.lineWidth=1.8; rr(g,-150,-90,300,180,6); g.stroke();
+    g.beginPath(); g.moveTo(-150,-72); g.lineTo(150,-72); g.moveTo(-150,72); g.lineTo(150,72);
+    g.strokeStyle='#c7d0da'; g.lineWidth=1; g.stroke();
+    const top=['XCM','X25','X26','X27','X28','XCM','CAN+','CAN-','COM'];
+    const bot=['R','S','T','PE','PB','(+)','U','V','W'];
+    for(let i=0;i<9;i++){
+      const x=-144+i*36;
+      txt(g,top[i],x,-79,6.4,'#334155',true);
+      txt(g,bot[i],x,79,6.4,'#334155',true);
+    }
+    txt(g,'NICE-L-C-4005',0,-30,11,'#1f2937',true);
+    txt(g,'默纳克一体控制器',0,-12,7.6,'#5b6b7a');
+    txt(g,'MCTC-PG-E 通讯板',0,10,6.4,'#5b6b7a');
+    txt(g,on?'AC380V 输入正常':'动力未上电',0,34,7.6,on?'#1e9e5a':'#8795a4',true);
+  },
+  stat:c=>row2('动力电源', c.props.pw? '<span style="color:#1e9e5a">380V 正常</span>' : '<span style="color:#8795a4">未上电</span>')
+});
+/* ---------------- 电压继电器（过压 / 欠压） ---------------- */
+/* 线圈 A1/A2 接被测电压；11-14 常开、11-12 常闭，动作时转换
+   过压型：电压≥整定值动作；欠压型：有电压且低于整定值动作 */
+exReg('vrly',{
+  name:'电压继电器（过/欠压）', cat:'工控元件', w:132, h:158,
+  terms:[{x:-66,y:-30,l:'A1'},{x:-66,y:-4,l:'A2'},
+         {x:66,y:-34,l:'11'},{x:66,y:-8,l:'12'},{x:66,y:20,l:'14'}],
+  props:{set:240, mode:0, energized:false}, sz:[96,86], des:['KV','电压继电器'],
+  branch:c=>{
+    const on=!!c.props.energized;
+    return [{a:0,b:1,R:1500,E:0},
+            {a:2,b:3,R:on?1e9:0.012,E:0},
+            {a:2,b:4,R:on?0.012:1e9,E:0}];
+  },
+  chk:c=>{
+    const v=c._coilV||0, p=c.props;
+    const on = p.mode? (v>10 && v<p.set) : (v>=p.set);
+    if(on!==!!p.energized){ p.energized=on; return true; }
+    return false;
+  },
+  phys:(g,c)=>{
+    const on=!!c.props.energized, under=!!c.props.mode;
+    sh(g,12,.38);
+    rr(g,-66,-79,132,158,8);
+    g.fillStyle=fg(g,0,-79,0,79,[[0,'#fbfaf5'],[.45,'#e8e4d8'],[1,'#c7c2b3']]); g.fill();
+    nosh(g);
+    g.strokeStyle='rgba(0,0,0,.16)'; g.lineWidth=1; rr(g,-66,-79,132,158,8); g.stroke();
+    rr(g,-54,-72,108,25,2); g.fillStyle='#f7f8f9'; g.fill();
+    txt(g,'电压继电器',0,-62,7.6,'#2b3440',true);
+    txt(g,under?'欠压型':'过压型',0,-50,6.2,'#5b6b7a');
+    /* 整定刻度盘 */
+    g.beginPath(); g.arc(-24,4,16,0,7); g.fillStyle='#dcdfe4'; g.fill();
+    g.strokeStyle='#8d97a2'; g.lineWidth=1.2; g.stroke();
+    for(let i=0;i<7;i++){
+      const a=-Math.PI*0.75+i*Math.PI*0.25;
+      g.beginPath();
+      g.moveTo(-24+Math.cos(a)*12,4+Math.sin(a)*12);
+      g.lineTo(-24+Math.cos(a)*15,4+Math.sin(a)*15);
+      g.strokeStyle='#9aa4af'; g.lineWidth=.9; g.stroke();
+    }
+    const t=Math.min(1,Math.max(0,(c.props.set-150)/150)), ang=-Math.PI*0.75+t*Math.PI*1.5;
+    g.beginPath(); g.moveTo(-24,4); g.lineTo(-24+Math.cos(ang)*12,4+Math.sin(ang)*12);
+    g.strokeStyle='#334155'; g.lineWidth=2; g.stroke();
+    txt(g,c.props.set+'V',-24,34,7.4,'#3a4653',true);
+    /* 动作指示 */
+    g.beginPath(); g.arc(24,-14,5.6,0,7); g.fillStyle=on?'#35c46d':'#7b838c'; g.fill();
+    if(on){ g.strokeStyle='rgba(53,196,109,.4)'; g.lineWidth=3; g.beginPath(); g.arc(24,-14,9,0,7); g.stroke(); }
+    txt(g,on?'动作':'释放',24,10,8,on?'#1e9e5a':'#8795a4',true);
+  },
+  sch:(g,c)=>{
+    const on=!!c.props.energized;
+    rr(g,-48,-43,96,86,4); g.fillStyle='#fff'; g.fill();
+    g.strokeStyle='#334155'; g.lineWidth=1.8; rr(g,-48,-43,96,86,4); g.stroke();
+    txt(g,'U<',0,-16,15,'#334155',true);
+    txt(g,c.props.mode?'欠压':'过压',0,4,8,'#64748b');
+    txt(g,c.props.set+'V',0,20,9,on?'#1e9e5a':'#94a3b8',true);
+    txt(g,on?'11-14 通':'11-12 通',0,35,7,on?'#1e9e5a':'#94a3b8');
+  },
+  ctrls:[['num','整定电压(V)','set'],['tog','欠压型','mode']],
+  stat:c=>row2('整定值',c.props.set+'V')+
+          row2('触点', c.props.energized? '<span style="color:#1e9e5a">11-14 闭合</span>' : '<span style="color:#8795a4">11-12 闭合</span>')
 });
 exReg('plext',{
   name:'PLC 扩展模块 8DI/8DO', cat:'工控元件', w:196, h:320,
@@ -2599,10 +3016,11 @@ function throughTerminal(type,name,n){
   const gap=28, w=n*gap+16, h=64, xs=px_(n,gap), terms=[];
   xs.forEach((x,i)=>{ terms.push({x:x,y:-26,l:String(i+1)}); terms.push({x:x,y:26,l:String(i+1)}); });
   exReg(type,{
-    name:name, cat:'端子与标注', w:w, h:h, terms:terms, props:{},
+    name:name, cat:'端子与标注', w:w, h:h, terms:terms, props:{n:n},
     sz:[w-16,h-20], des:['XT','独立端子排'],
     branch:c=>{ const o=[]; for(let i=0;i<n;i++) o.push({a:2*i,b:2*i+1,R:0.003,E:0}); return o; },
     phys:(g,c)=>{
+      if(c.props.n==null) c.props.n=n;   /* 兼容旧工程：位数取型号自身 */
       sh(g,8,.3);
       rr(g,-w/2,-h/2,w,h,6);
       g.fillStyle=fg(g,0,-h/2,0,h/2,[[0,'#e9edf1'],[.5,'#c7d0d8'],[1,'#9ba8b2']]); g.fill();
@@ -2620,11 +3038,12 @@ function throughTerminal(type,name,n){
         g.beginPath(); g.moveTo(x-6,26); g.lineTo(x+6,26); g.stroke();
       });
     },
-    stat:c=>row2('接线','各通道上下直通，通道之间绝缘')
+    stat:c=>row2('接线','各通道上下直通，通道之间绝缘'),
+    ctrls:[['num','端子位数(1~24)','n']]
   });
+  if(n!==4 && n!==6) T[type].hide=true;   /* 其余位数按需生成，不占元件库 */
 }
-throughTerminal('tb4','独立端子排 4 位',4);
-throughTerminal('tb6','独立端子排 6 位',6);
+for(let i=1;i<=24;i++) throughTerminal('tb'+i,'独立端子排 '+i+' 位',i);
 exReg('twist',{
   name:'一字型绞合连接', cat:'端子与标注', w:34, h:96,
   terms:[{x:0,y:-46,l:'1'},{x:0,y:46,l:'2'}],
@@ -3068,6 +3487,9 @@ function simulate(depth){
               psu220:[['#e2664a',0],['#3b82f6',1]],
               psu380:[['#f0c531',0],['#2ecc71',1],['#e5484d',2]],
               plc:[['#e2664a',9],['#3b82f6',10]],
+              fx3u:[['#e2664a',36],['#3b82f6',37]],
+              nice4005:[['#f0c531',9],['#2ecc71',10],['#e5484d',11],['#9ad64a',12],
+                        ['#f0c531',15],['#2ecc71',16],['#e5484d',17]],
               nbar:[['#3b82f6',0]],
               pebar:[['#9ad64a',0]]};
   const q0=[];
@@ -4986,7 +5408,8 @@ function renderPalette(){
   });
   if(!html) html='<p style="font-size:12px;color:#8d99a5;padding:14px 6px">没有匹配的元件</p>';
   document.getElementById('libbody').innerHTML=html;
-  document.getElementById('libcnt').textContent=Object.keys(T).length+' 类 · '+Object.keys(T).length+' 个';
+  const visCnt=Object.keys(T).filter(k=>!T[k].hide).length;
+  document.getElementById('libcnt').textContent=visCnt+' 类 · '+visCnt+' 个';
   document.querySelectorAll('#libbody .item').forEach(el=>{
     el.setAttribute('draggable','false');
     el.addEventListener('pointerdown',ev=>{
@@ -5109,7 +5532,7 @@ function renderInspector(){
   if(c.type==='text'){
     h+='<div class="row"><span class="k">文字</span><input type="text" value="'+(p.text||'')+'" data-field="text"></div>';
   }
-  if(c.type==='plc'||c.type==='plc1200'){
+  if(c.type==='plc'||c.type==='plc1200'||c.type==='fx3u'){
     const P=plcState(c), s7=c.type==='plc1200';
     h+='<div class="row"><span class="k">程序语句</span><span class="v">'+P.lines.length+' 条</span></div>'+
        '<div class="row"><span class="k">扫描周期</span><input type="number" min="5" max="300" step="5" value="'+(p.scan||20)+'" data-field="scan"></div>'+
@@ -5151,6 +5574,15 @@ function renderInspector(){
       if(k==='text'){ c2.props.text=ev.target.value; }
       else if(k==='prog'){ c2.props.prog=ev.target.value; state.dirty=true; simulate(); }
       else if(isFinite(v)){ c2.props[k]=v; }
+      /* 独立端子排：改位数即换成对应位数的型号 */
+      if(k==='n' && /^tb\d+$/.test(c2.type) && isFinite(v)){
+        const nn=Math.max(1,Math.min(24,Math.round(v)));
+        c2.props.n=nn;
+        c2.type='tb'+nn;
+        const lim=T[c2.type].terms.length;
+        state.wires=state.wires.filter(w=>(w.a.c!==c2.id||w.a.t<lim)&&(w.b.c!==c2.id||w.b.t<lim));
+        state.dirty=true; renderInspector(); simulate(); return;
+      }
       state.dirty=true;
     };
   });
@@ -5442,7 +5874,7 @@ document.getElementById('btnRun').onclick=e=>{
       const held=now-state.pauseAt;
       state.comps.forEach(c=>{
         if(c.type==='timer'&&c._t0) c._t0+=held;
-        if((c.type==='plc'||c.type==='plc1200')&&c._plsT) c._plsT+=held;
+        if(plcIsPLC(c)&&c._plsT) c._plsT+=held;
       });
     }
     state.pauseAt=0;
@@ -5542,12 +5974,12 @@ function plcImportFile(file,id){
     let txt=String(fr.result||'').replace(/^\ufeff/,'').replace(/\r/g,'');
     try{ const j=JSON.parse(txt); if(j&&typeof j.prog==='string') txt=j.prog; }catch(_){}
     const c=compById(id||state.selId);
-    if(!c||(c.type!=='plc'&&c.type!=='plc1200')){ toast('请先选中一个 PLC 元件'); return; }
+    if(!c||!plcIsPLC(c)){ toast('请先选中一个 PLC 元件'); return; }
     const good=txt.split(/\n/).filter(l=>/^\s*([A-Za-z][\w.]*\s*=|T\s*\d|C\s*\d|#)/i.test(l));
     if(!good.length){ toast('文件里没有可识别的 PLC 语句'); return; }
     c.props.prog=good.join('\n'); c._pls=null; c._inKey=null;
     state.dirty=true; simulate(); renderInspector(); renderPlcEditor();
-    toast('已导入 '+plcCompile(c.props.prog).length+' 条 PLC 语句');
+    toast('已导入 '+plcCompile(c.props.prog, plcIsS7(c)?'s7':(plcIsFx3u(c)?'fx3u':'fx'), null, plcIO(c)).length+' 条 PLC 语句');
   };
   fr.onerror=()=>toast('文件读取失败');
   fr.readAsText(file,'utf-8');
@@ -5560,7 +5992,7 @@ function importFile(file){
     const txt=String(fr.result||'');
     let d=null; try{ d=JSON.parse(txt); }catch(e){}
     if(d&&d.comps){ applyProject(d); return; }
-    const isP=x=>x&&(x.type==='plc'||x.type==='plc1200');
+    const isP=x=>plcIsPLC(x);
     const plc=isP(compById(state.selId))?compById(state.selId):state.comps.filter(isP)[0];
     if(plc){ plcImportFile(file,plc.id); return; }
     toast('文件无法识别：画布是 .json 工程，PLC 程序请选中 PLC 后「导入程序」');
@@ -5620,8 +6052,8 @@ function circuitIssues(){
       if(outT.some(wt)&&inT.some(t=>!wt(t)))
         out.push({lv:'warn',cid:c.id,msg:nm+' 交流输入未检测到电压，DC24V 输出已切断；检查输入接线或电源是否送电'});
     }
-    if(['plc','plc1200','plext'].indexOf(c.type)>=0 && !c._pwr){
-      const msg=c.type==='plc'
+    if(['plc','plc1200','fx3u','plext'].indexOf(c.type)>=0 && !c._pwr){
+      const msg=(c.type==='plc'||c.type==='fx3u')
         ?'PLC 未检测到 AC220V 供电，I/O 断开；检查 L/N 接线和前级电源'
         :c.type==='plext'
           ?'扩展模块未检测到 DC24V 供电，I/O 断开；检查模块 24V/0V 或主机背板总线'
