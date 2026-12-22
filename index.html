@@ -4818,7 +4818,7 @@ function pmid(){
 }
 
 function blankDown(wx,wy,sx,sy){
-  state.selId=null; state.selWire=null; state.pending=null;
+  state.selId=null; state.selWire=null; state.pending=null; state.pendXY=null;
   renderInspector();
   drag={kind:'pan',sx:sx,sy:sy,ox:state.pan.x,oy:state.pan.y};
 }
@@ -4871,14 +4871,18 @@ function onDown(e){
     const eA=Math.hypot(wx-pts0[0].x, wy-pts0[0].y);
     const eB=Math.hypot(wx-pts0[pts0.length-1].x, wy-pts0[pts0.length-1].y);
     if(!state.check && (eA<tol0 || eB<tol0)){
-      state.selWire=w0.id; state.selId=null; renderInspector();
+      state.selWire=w0.id; state.selId=null;
+      state.pending=null; state.pendXY=null;
+      renderInspector();
       drag={kind:'wireend', id:w0.id, side:(eA<eB?'a':'b'), moved:false};
       state.wireEnd={x:wx,y:wy}; state.wireEndTarget=null; state.dirty=true;
       return;
     }
   }
   if(w0 && !state.check){
-    state.selWire=w0.id; state.selId=null; renderInspector();
+    state.selWire=w0.id; state.selId=null;
+    state.pending=null; state.pendXY=null;
+    renderInspector();
     const pts=routePts(w0);
     let seg=0, bd=1e9;
     for(let k=1;k<pts.length;k++){ const d=segDist(wx,wy,pts[k-1],pts[k]); if(d<bd){ bd=d; seg=k-1; } }
@@ -5173,7 +5177,7 @@ function fitView(){
 
 window.addEventListener('keydown',e=>{
   if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
-  if(e.key==='Escape'){ state.placing=null; state.pending=null; renderPalette(); }
+  if(e.key==='Escape'){ state.placing=null; state.pending=null; state.pendXY=null; renderPalette(); }
   if((e.key==='Delete'||e.key==='Backspace')&&!state.check){
     if(state.selId){
       snapshot();
