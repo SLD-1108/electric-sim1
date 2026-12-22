@@ -4818,9 +4818,8 @@ function pmid(){
 }
 
 function blankDown(wx,wy,sx,sy){
-  state.selId=null; state.selWire=null; state.pending=null; state.pendXY=null;
-  renderInspector();
-  drag={kind:'pan',sx:sx,sy:sy,ox:state.pan.x,oy:state.pan.y};
+  /* 空白处按下先当平移；松手时若没拖动才算点击空白，才取消选中 */
+  drag={kind:'pan',sx:sx,sy:sy,ox:state.pan.x,oy:state.pan.y,moved:false};
 }
 
 function onDown(e){
@@ -4952,6 +4951,7 @@ cv.addEventListener('pointerdown',e=>{
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(ptrs.size===2){
     drag=null;
+    /* 双指拖动/缩放画布不改变选中状态 */
     pinch={d0:pdist(), mid0:pmid(), zoom0:state.zoom, pan0:{x:state.pan.x,y:state.pan.y}};
     ptrs.forEach((v,k)=>{});
     const m=pmid();
@@ -4966,17 +4966,17 @@ cv.addEventListener('pointerdown',e=>{
     pressAt={wx:wx,wy:wy,x:e.clientX,y:e.clientY};
     clearTimeout(pressTimer);
     pressTimer=setTimeout(()=>{
+      if(!pressAt) return;
       const w=hitWire(pressAt.wx,pressAt.wy);
-      if(w){
-        if(state.selWire===w.id && !state.check){         /* 已选中再长按才删，避免想拖线时误删 */
-          snapshot();
-          state.wires=state.wires.filter(x=>x.id!==w.id);
-          state.selWire=null;
-          state.dirty=true; renderInspector(); toast('长按已删除该导线');
-        }else{
-          state.selWire=w.id; state.selId=null; state.dirty=true; renderInspector();
-          toast('已选中导线，再长按可删除');
-        }
+      if(!w){ drag=null; pressAt=null; return; }   /* 空白长按：交给平移，不打断 */
+      if(state.selWire===w.id && !state.check){         /* 已选中再长按才删，避免想拖线时误删 */
+        snapshot();
+        state.wires=state.wires.filter(x=>x.id!==w.id);
+        state.selWire=null;
+        state.dirty=true; renderInspector(); toast('长按已删除该导线');
+      }else{
+        state.selWire=w.id; state.selId=null; state.dirty=true; renderInspector();
+        toast('已选中导线，再长按可删除');
       }
       drag=null;
     },650);
@@ -5046,6 +5046,7 @@ cv.addEventListener('pointermove',e=>{
     state.manualView=true;
     state.pan.x=drag.ox+(sx-drag.sx);
     state.pan.y=drag.oy+(sy-drag.sy);
+    if(!drag.moved && Math.hypot(sx-drag.sx,sy-drag.sy)>4) drag.moved=true;
     return;
   }
   const {x:wx,y:wy}=toWorld(sx,sy);
@@ -5069,6 +5070,13 @@ cv.addEventListener('pointermove',e=>{
 
 function endPtr(e){
   const d=drag;
+  /* 空白处轻点（没有拖动）才取消选中；拖动平移不改变选中 */
+  if(d && d.kind==='pan' && e.type==='pointerup' && !d.moved){
+    if(state.selId||state.selWire||state.pending){
+      state.selId=null; state.selWire=null; state.pending=null; state.pendXY=null;
+      state.dirty=true; renderInspector();
+    }
+  }
   if(d && d.kind==='wire' && e.type==='pointerup' && state.pending){
     const {sx,sy}=cpos(e);
     const p=toWorld(sx,sy);
